@@ -2,7 +2,7 @@
 
 A web app for tracking espresso brews, extraction times, tasting notes, and brewing parameters, with a focus on **ease of use**, **personalization**, and **local data storage**.
 
-The app lets you log your coffee brews, time extractions, reuse your usual setup, and filter past brews. All data is stored in your browser (**Local Storage**, with photos in **IndexedDB**), so no server or account setup is required.
+The app lets you log your coffee brews, time extractions, reuse your usual setup, and filter past brews. All data is stored in your browser (**Local Storage**, with photos and videos in **IndexedDB**), so no server or account setup is required.
 
 **Live at [espressotracker.vercel.app](https://espressotracker.vercel.app)**
 
@@ -13,40 +13,43 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
 - **Log Coffee Brews**
   - Brand, roast level, machine, grinder, grind size
   - Dose in/out (grams) with a live brew ratio preview
+  - Optional 1 to 5 star shot rating
   - Tasting notes with autocomplete suggestions
   - Additional observations
-  - Optional photo per brew (click, drag and drop, or take one with your phone's camera)
+  - Up to 10 photos and videos per brew (click, drag and drop, or use your phone's camera)
 
 - **Extraction Timer**
   - Start/stop timer
   - Manual time entry (e.g. `00:28.50`) with validation
   - Clear/reset timer
 
-- **Brew Photos**
-  - Photos are resized and compressed in the browser before saving
-  - On phones and tablets, a **Take photo** button opens the rear camera directly, and **Retake** replaces the current photo with a new shot
-  - Shown on the right-hand side of each card; tap it to view full size
-  - Replace or remove a photo while editing a brew
+- **Photos & Videos**
+  - Add several at once; photos are resized and compressed in the browser before saving
+  - Videos are kept as recorded, up to 100 MB each, with a thumbnail taken from the clip
+  - On phones and tablets, **Take photo** and **Record video** buttons open the rear camera directly
+  - The first one is shown on the right-hand side of each card; tap it to browse them all full size
+  - Add or remove photos and videos while editing a brew
 
 - **Edit & Delete Saved Brews**
   - Inline editing with the same validation as the main form
   - Confirmation modals for deleting and discarding edits
   - Bulk delete: select several brews (or all shown) and delete them at once
 
-- **Filtering and Sorting**
+- **Search, Filtering and Sorting**
+  - Search by bean, machine, grinder, tasting notes or observations as you type
   - Filter by roast level and tasting notes
-  - Sort by newest/oldest
+  - Sort by newest, oldest or highest rated
   - Applied filters are remembered between visits
   - Reset filters in one click
   - Collapsible filter panel
 
 - **Saved Progress**
   - Unfinished forms are saved as a draft and restored on reload
-  - Last-used brand, roast level, machine, and grinder are pre-filled
+  - Last-used brand, roast level, machine, grinder, and tasting notes are pre-filled
 
 - **Export / Import**
-  - Export all brews, including photos, to a dated JSON file
-  - Import a backup; invalid entries and duplicates are skipped
+  - Export all brews to a dated `.zip` backup holding `brews.json` and a `media/` folder of photos and videos
+  - Import a `.zip` backup, or a `.json` backup from an older version; invalid entries and duplicates are skipped
 
 - **Validation & Messaging**
   - Field-level error messages with accessible markup
@@ -68,7 +71,7 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
   - DOM manipulation
   - Event handling
   - Local Storage API
-  - IndexedDB for photos
+  - IndexedDB for photos and videos
 
 ---
 
@@ -78,6 +81,7 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
 ├── index.html   # Main HTML structure
 ├── styles.css   # Theme, layout, and component styles
 ├── app.js       # App logic and event handling
+├── zip.js       # Reads and writes .zip backups
 ├── favicon.svg  # Browser tab icon
 └── README.md    # Project documentation
 ```

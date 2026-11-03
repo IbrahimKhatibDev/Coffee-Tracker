@@ -22,6 +22,7 @@
             }
         } catch (e) { }
     </script>
+    <script src="zip.js" defer></script>
     <script src="app.js" defer></script>
 </head>
 
@@ -115,6 +116,10 @@
 
                 <fieldset class="form-section">
                     <legend>Tasting</legend>
+                    <div class="input-group" id="ratingGroup">
+                        <span class="label" id="ratingLabel">Rating <span class="optional">(optional)</span></span>
+                    </div>
+
                     <div class="input-group">
                         <label for="tastingNotesInput">Tasting notes</label>
 
@@ -132,8 +137,8 @@
                             placeholder="Channeling? Sour finish? Anything worth remembering..."></textarea>
                     </div>
 
-                    <div class="input-group" id="photoGroup">
-                        <label for="photoInput">Photo <span class="optional">(optional)</span></label>
+                    <div class="input-group" id="mediaGroup">
+                        <label for="mediaInput">Photos &amp; videos <span class="optional">(optional)</span></label>
                     </div>
                 </fieldset>
 
@@ -150,10 +155,15 @@
                     <button type="button" id="selectButton" class="library-btn" aria-pressed="false">Select</button>
                     <button type="button" id="exportButton" class="library-btn">Export</button>
                     <button type="button" id="importButton" class="library-btn">Import</button>
-                    <input type="file" id="importFile" accept="application/json,.json" hidden />
+                    <input type="file" id="importFile" accept=".zip,application/zip,.json,application/json" hidden />
                 </div>
             </div>
             <div id="libraryStatus" class="status-area" role="status" aria-live="polite"></div>
+            <div class="search-bar">
+                <label for="searchBrews" class="visually-hidden">Search brews</label>
+                <input type="search" id="searchBrews" placeholder="Search by bean, gear or notes" autocomplete="off"
+                    maxlength="60" />
+            </div>
             <section class="filterBrews panel" aria-labelledby="filterTitle">
                 <button id="toggleFilter" class="filter-toggle" type="button" aria-expanded="true"
                     aria-controls="filterContent">
@@ -183,6 +193,7 @@
                                 <select id="filterBrewsByTime">
                                     <option value="">Newest first</option>
                                     <option value="Oldest">Oldest first</option>
+                                    <option value="Rating">Highest rated</option>
                                 </select>
                             </div>
 
@@ -220,9 +231,12 @@
             <div id="brewLogContainer" class="cards"></div>
         </section>
     </main>
-    <dialog id="photoViewer" class="photo-viewer" aria-label="Brew photo">
-        <img id="photoViewerImage" alt="" />
-        <button id="photoViewerClose" class="photo-viewer-close" type="button" aria-label="Close photo">&times;</button>
+    <dialog id="mediaViewer" class="photo-viewer" aria-label="Brew photos and videos">
+        <div id="viewerStage" class="viewer-stage"></div>
+        <p id="viewerCounter" class="viewer-counter" aria-live="polite"></p>
+        <button id="viewerPrev" class="viewer-nav viewer-prev" type="button" aria-label="Previous">&lsaquo;</button>
+        <button id="viewerNext" class="viewer-nav viewer-next" type="button" aria-label="Next">&rsaquo;</button>
+        <button id="viewerClose" class="photo-viewer-close" type="button" aria-label="Close">&times;</button>
     </dialog>
     <div id="confirmModal" class="confirm-modal hidden">
         <div class="confirm-box" role="dialog" aria-modal="true" aria-labelledby="confirmMessage">

@@ -124,13 +124,15 @@ toggleBtn.addEventListener("click", () => {
 const updateFilterSummary = (shown) => {
   const { roastLevel, sort, tags } = activeFilters;
   const parts = [];
+  if (searchQuery) parts.push(`“${searchQuery}”`);
   if (roastLevel) parts.push(`${roastLevel} roast`);
   if (tags.length > 0) parts.push(tags.join(", "));
   if (sort === "Oldest") parts.push("oldest first");
+  if (sort === "Rating") parts.push("highest rated");
 
   const total = brewLog.length;
   const count = `${total} brew${total === 1 ? "" : "s"}`;
-  const isFiltered = Boolean(roastLevel) || tags.length > 0;
+  const isFiltered = Boolean(searchQuery) || Boolean(roastLevel) || tags.length > 0;
   filterSummary.textContent = isFiltered
     ? `${parts.join(" · ")} (${shown} of ${count})`
     : `Showing all ${count}${parts.length ? ` · ${parts.join(" · ")}` : ""}`;
@@ -146,6 +148,9 @@ let editingCard = null;
 let selectMode = false;
 const selectedIds = new Set();
 let activeFilters = { roastLevel: "", sort: "", tags: [] };
+let searchQuery = "";
+// Tasting notes carried over from the last saved brew
+let carriedNotes = [];
 
 // tasting notes
 const commonEspressoTastingNotes = [
@@ -455,6 +460,96 @@ const updateRatioPreview = () => {
 doseIn.addEventListener("input", updateRatioPreview);
 doseOut.addEventListener("input", updateRatioPreview);
 
+// -------------------- RATING --------------------
+
+const MAX_RATING = 5;
+const isRating = (value) =>
+  Number.isInteger(value) && value >= 1 && value <= MAX_RATING;
+let ratingInputCount = 0;
+
+// Star picker built from radio buttons; picking the current star again clears it
+const createRatingInput = (group, { labelledBy, onChange }) => {
+  let value = null;
+  const name = `rating-${++ratingInputCount}`;
+
+  const stars = document.createElement("div");
+  stars.className = "star-rating";
+  stars.setAttribute("role", "radiogroup");
+  stars.setAttribute("aria-labelledby", labelledBy);
+
+  const clearButton = document.createElement("button");
+  clearButton.type = "button";
+  clearButton.className = "rating-clear";
+  clearButton.textContent = "Clear";
+  clearButton.setAttribute("aria-label", "Clear rating");
+
+  const set = (rating, { report = true } = {}) => {
+    value = isRating(rating) ? rating : null;
+    radios.forEach((radio) => {
+      radio.checked = Number(radio.value) === value;
+    });
+    clearButton.hidden = value === null;
+    if (report) onChange?.();
+  };
+
+  const radios = [];
+  for (let n = 1; n <= MAX_RATING; n++) {
+    const radio = document.createElement("input");
+    radio.type = "radio";
+    radio.name = name;
+    radio.id = `${name}-${n}`;
+    radio.value = String(n);
+    radio.className = "star-input";
+    radio.addEventListener("click", () => set(n === value ? null : n));
+
+    const star = document.createElement("label");
+    star.htmlFor = radio.id;
+    star.className = "star";
+    const glyph = document.createElement("span");
+    glyph.setAttribute("aria-hidden", "true");
+    glyph.textContent = "★";
+    const text = document.createElement("span");
+    text.className = "visually-hidden";
+    text.textContent = `${n} star${n === 1 ? "" : "s"}`;
+    star.append(glyph, text);
+
+    stars.append(radio, star);
+    radios.push(radio);
+  }
+
+  clearButton.addEventListener("click", () => {
+    set(null);
+    radios[0].focus();
+  });
+
+  const field = document.createElement("div");
+  field.className = "rating-field";
+  field.append(stars, clearButton);
+  group.appendChild(field);
+  set(null, { report: false });
+
+  return {
+    input: radios[0],
+    get: () => value,
+    // Show a rating without reporting a change
+    set: (rating) => set(rating, { report: false }),
+  };
+};
+
+const createRatingStars = (rating) => {
+  const stars = document.createElement("span");
+  stars.className = "card-rating";
+  stars.setAttribute("role", "img");
+  stars.setAttribute("aria-label", `Rated ${rating} out of ${MAX_RATING}`);
+  const filled = document.createElement("span");
+  filled.textContent = "★".repeat(rating);
+  const empty = document.createElement("span");
+  empty.className = "card-rating-empty";
+  empty.textContent = "★".repeat(MAX_RATING - rating);
+  stars.append(filled, empty);
+  return stars;
+};
+
 // -------------------- VALIDATION --------------------
 
 // Lowercase and collapse spacing so "Dark  Chocolate" matches "dark chocolate"
@@ -560,6 +655,10 @@ const validateBrew = (values) => {
     }
   }
 
+  if (values.rating !== null && !isRating(values.rating)) {
+    add("rating", `Choose a rating from 1 to ${MAX_RATING} stars.`);
+  }
+
   const notes = values.tasteNotes;
   if (notes.length > MAX_TAGS) {
     add("tasteNotes", `You can add up to ${MAX_TAGS} notes.`);
@@ -593,21 +692,36 @@ const toBrewFields = (values) => ({
   doseIn: Number(values.doseIn),
   extractionTime: dateToStr(values.extractionMs),
   doseOut: Number(values.doseOut),
+  rating: values.rating,
   tasteNotes: values.tasteNotes,
   observations: values.observations.trim(),
 });
 
-// -------------------- PHOTOS --------------------
+// -------------------- PHOTOS & VIDEOS --------------------
 
+const MAX_MEDIA = 10;
 const MAX_PHOTO_UPLOAD_BYTES = 20 * 1024 * 1024;
 const MAX_STORED_PHOTO_BYTES = 5 * 1024 * 1024;
+const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
 const PHOTO_MAX_EDGE = 1600;
+const POSTER_MAX_EDGE = 640;
 const PHOTO_QUALITY = 0.82;
+const POSTER_TIMEOUT_MS = 8000;
 const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const VIDEO_TYPE = /^video\/[\w.+-]+$/;
 const PHOTO_DATA_URL = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/;
+// Used when a picker leaves a video's type blank
+const VIDEO_TYPES_BY_EXTENSION = {
+  mp4: "video/mp4",
+  m4v: "video/x-m4v",
+  mov: "video/quicktime",
+  webm: "video/webm",
+};
+// Where older versions kept an unsaved photo
 const DRAFT_PHOTO_KEY = "draft";
 
-// Photos live in IndexedDB (keyed by brew id) since localStorage is only ~5 MB
+// Files live in IndexedDB since localStorage is only ~5 MB. A brew lists its
+// photos and videos as { key, type }; a video's thumbnail sits under posterKey.
 let photoDbPromise = null;
 
 const openPhotoDb = () => {
@@ -623,41 +737,92 @@ const openPhotoDb = () => {
   return photoDbPromise;
 };
 
-const photoRequest = async (mode, makeRequest) => {
+// The store keeps its original "photos" name so existing photos stay put
+const mediaTransaction = async (mode, work) => {
   const db = await openPhotoDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction("photos", mode);
-    const request = makeRequest(tx.objectStore("photos"));
-    tx.oncomplete = () => resolve(request.result);
+    const request = work(tx.objectStore("photos"));
+    tx.oncomplete = () => resolve(request?.result);
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error);
   });
 };
 
-const getPhoto = (key) => photoRequest("readonly", (store) => store.get(key));
-const putPhoto = (key, blob) =>
-  photoRequest("readwrite", (store) => store.put(blob, key));
-const deletePhoto = (key) =>
-  photoRequest("readwrite", (store) => store.delete(key)).catch(() => {});
+const posterKey = (key) => `${key}:poster`;
+const thumbnailKey = (item) =>
+  item.type === "video" ? posterKey(item.key) : item.key;
+const toMediaRef = ({ key, type }) => ({ key, type });
+const newMediaKey = () =>
+  `m-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
-// Object URLs for card images, shared across re-renders
-const photoUrls = new Map();
+const getMediaBlob = (key) =>
+  mediaTransaction("readonly", (store) => store.get(key));
 
-const loadPhotoUrl = (id) => {
-  if (!photoUrls.has(id)) {
-    photoUrls.set(
-      id,
-      getPhoto(id)
+// Store a new item's file, and a video's thumbnail, in one transaction
+const storeMedia = (item) =>
+  mediaTransaction("readwrite", (store) => {
+    store.put(item.blob, item.key);
+    if (item.poster) store.put(item.poster, posterKey(item.key));
+  });
+
+// Nothing points at these items any more, so a failed delete is harmless
+const deleteMedia = (items) =>
+  items.length === 0
+    ? Promise.resolve()
+    : mediaTransaction("readwrite", (store) => {
+        items.forEach(({ key }) => {
+          store.delete(key);
+          store.delete(posterKey(key));
+        });
+      }).catch(() => {});
+
+// Keep only well-formed { key, type } entries, e.g. from storage or a draft
+const readMediaRefs = (value) =>
+  Array.isArray(value)
+    ? value
+        .filter(
+          (item) =>
+            item &&
+            (typeof item.key === "string" || Number.isFinite(item.key)) &&
+            (item.type === "photo" || item.type === "video")
+        )
+        .slice(0, MAX_MEDIA)
+        .map(toMediaRef)
+    : [];
+
+// "1 photo", "3 photos and 1 video"
+const formatMediaCount = (items) => {
+  const photos = items.filter((item) => item.type === "photo").length;
+  const videos = items.length - photos;
+  const parts = [];
+  if (photos) parts.push(`${photos} photo${photos === 1 ? "" : "s"}`);
+  if (videos) parts.push(`${videos} video${videos === 1 ? "" : "s"}`);
+  return parts.join(" and ");
+};
+
+// Object URLs for stored files, shared by cards, edit forms and the viewer
+const mediaUrls = new Map();
+
+const loadMediaUrl = (key) => {
+  if (!mediaUrls.has(key)) {
+    mediaUrls.set(
+      key,
+      getMediaBlob(key)
         .then((blob) => (blob ? URL.createObjectURL(blob) : null))
         .catch(() => null)
     );
   }
-  return photoUrls.get(id);
+  return mediaUrls.get(key);
 };
 
-const forgetPhotoUrl = (id) => {
-  photoUrls.get(id)?.then((url) => url && URL.revokeObjectURL(url));
-  photoUrls.delete(id);
+const forgetMediaUrls = (items) => {
+  items.forEach(({ key }) => {
+    [key, posterKey(key)].forEach((urlKey) => {
+      mediaUrls.get(urlKey)?.then((url) => url && URL.revokeObjectURL(url));
+      mediaUrls.delete(urlKey);
+    });
+  });
 };
 
 // Shrink a picked image to a reasonable JPEG; throws an Error with a user-facing message
@@ -694,15 +859,96 @@ const compressPhoto = async (file) => {
   return blob;
 };
 
-const blobToDataUrl = (blob) =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(blob);
+// Grab an early frame of a video as a JPEG thumbnail, or null if the browser can't decode it
+const createVideoPoster = (blob) =>
+  new Promise((resolve) => {
+    const url = URL.createObjectURL(blob);
+    const video = document.createElement("video");
+    let timer;
+    let done = false;
+
+    const finish = (poster) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      video.removeAttribute("src");
+      video.load();
+      URL.revokeObjectURL(url);
+      resolve(poster);
+    };
+    timer = setTimeout(() => finish(null), POSTER_TIMEOUT_MS);
+
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = "auto";
+    video.addEventListener("error", () => finish(null), { once: true });
+    video.addEventListener(
+      "loadedmetadata",
+      () => {
+        // Skip the very first frame, which is often black
+        video.currentTime = Number.isFinite(video.duration)
+          ? Math.min(0.5, video.duration / 2)
+          : 0.1;
+      },
+      { once: true }
+    );
+    video.addEventListener(
+      "seeked",
+      () => {
+        if (!video.videoWidth) {
+          finish(null);
+          return;
+        }
+        const scale = Math.min(
+          1,
+          POSTER_MAX_EDGE / Math.max(video.videoWidth, video.videoHeight)
+        );
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(video.videoWidth * scale);
+        canvas.height = Math.round(video.videoHeight * scale);
+        canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob(finish, "image/jpeg", PHOTO_QUALITY);
+      },
+      { once: true }
+    );
+    video.src = url;
   });
 
-// Turn an imported data URL back into an image blob, or null if it isn't one
+// "photo", "video", or null for a file that's neither
+const mediaKind = (file) => {
+  if (file.type.startsWith("image/")) return "photo";
+  if (file.type.startsWith("video/")) return "video";
+  const extension = file.name.split(".").pop().toLowerCase();
+  if (!file.type && VIDEO_TYPES_BY_EXTENSION[extension]) return "video";
+  return null;
+};
+
+// Turn a picked file into a new item ready to store; throws an Error with a user-facing message
+const prepareMedia = async (file) => {
+  const kind = mediaKind(file);
+  if (kind === "photo") {
+    return { key: newMediaKey(), type: "photo", blob: await compressPhoto(file) };
+  }
+  if (kind !== "video") {
+    throw new Error("Choose a photo or video file.");
+  }
+  if (file.size > MAX_VIDEO_BYTES) {
+    throw new Error("Videos can be up to 100 MB. Try a shorter clip.");
+  }
+
+  const extension = file.name.split(".").pop().toLowerCase();
+  const type = file.type || VIDEO_TYPES_BY_EXTENSION[extension];
+  // A plain Blob drops the file name; it still points at the same data
+  const blob = new Blob([file], { type });
+  return {
+    key: newMediaKey(),
+    type: "video",
+    blob,
+    poster: await createVideoPoster(blob),
+  };
+};
+
+// Turn a data URL from an older JSON backup back into an image blob, or null if it isn't one
 const dataUrlToPhoto = async (value) => {
   if (typeof value !== "string" || !PHOTO_DATA_URL.test(value)) return null;
   try {
@@ -715,157 +961,333 @@ const dataUrlToPhoto = async (value) => {
   }
 };
 
-// Phones and tablets get a camera shortcut; iPadOS reports a desktop user agent,
+// Phones and tablets get camera shortcuts; iPadOS reports a desktop user agent,
 // so a touch-only pointer counts too
 const isMobileDevice =
   navigator.userAgentData?.mobile ||
   /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
   window.matchMedia("(pointer: coarse) and (hover: none)").matches;
 
-// Build a photo picker (drop zone, preview, replace/remove) inside a field group
-const createPhotoField = (group, { id, onChange }) => {
-  let photo = null;
-  let previewUrl = null;
+// Build a picker for a brew's photos and videos inside a field group. Items are
+// { key, type } once stored; new ones also carry { blob, poster } until saved.
+const createMediaField = (group, { id, onChange }) => {
+  let items = [];
   let busy = false;
+  // Object URLs made here for new items' thumbnails, keyed by item key
+  const ownUrls = new Map();
 
   const input = document.createElement("input");
   input.type = "file";
   input.id = id;
-  input.accept = "image/*";
-  input.className = "photo-input";
+  input.accept = "image/*,video/*";
+  input.multiple = true;
+  input.className = "media-input";
 
-  const dropZone = document.createElement("label");
-  dropZone.htmlFor = id;
-  dropZone.className = "photo-drop";
-  const dropTitle = document.createElement("span");
-  dropTitle.className = "photo-drop-title";
-  const dropHint = document.createElement("span");
-  dropHint.className = "photo-drop-hint";
-  dropZone.append(dropTitle, dropHint);
+  const addTile = document.createElement("label");
+  addTile.htmlFor = id;
+  addTile.className = "media-add";
+  const addTitle = document.createElement("span");
+  addTitle.className = "media-add-title";
+  const addHint = document.createElement("span");
+  addHint.className = "media-add-hint";
+  addTile.append(addTitle, addHint);
 
-  // A second input that opens the rear camera directly
-  const cameraInput = document.createElement("input");
-  cameraInput.type = "file";
-  cameraInput.accept = "image/*";
-  cameraInput.setAttribute("capture", "environment");
-  cameraInput.className = "photo-input";
-  cameraInput.tabIndex = -1;
-  cameraInput.setAttribute("aria-hidden", "true");
-  const cameraButton = createCardButton("Take photo", "edit-btn");
-  cameraButton.classList.add("photo-camera-btn");
-  cameraButton.hidden = !isMobileDevice;
+  const grid = document.createElement("div");
+  grid.className = "media-grid";
+  grid.append(input, addTile);
 
-  const preview = document.createElement("div");
-  preview.className = "photo-preview";
-  preview.hidden = true;
-  const image = document.createElement("img");
-  image.alt = "Selected brew photo";
-  const actions = document.createElement("div");
-  actions.className = "photo-actions";
-  const replaceButton = createCardButton("Replace", "edit-btn");
-  const removeButton = createCardButton("Remove", "delete-btn");
-  const retakeButton = createCardButton("Retake", "edit-btn");
-  retakeButton.hidden = !isMobileDevice;
-  actions.append(retakeButton, replaceButton, removeButton);
-  preview.append(image, actions);
+  // Inputs that open the rear camera directly
+  const createCameraInput = (accept) => {
+    const cameraInput = document.createElement("input");
+    cameraInput.type = "file";
+    cameraInput.accept = accept;
+    cameraInput.setAttribute("capture", "environment");
+    cameraInput.className = "media-input";
+    cameraInput.tabIndex = -1;
+    cameraInput.setAttribute("aria-hidden", "true");
+    return cameraInput;
+  };
+  const photoCamera = createCameraInput("image/*");
+  const videoCamera = createCameraInput("video/*");
+  const takePhotoButton = createCardButton("Take photo", "edit-btn");
+  const recordVideoButton = createCardButton("Record video", "edit-btn");
+  const cameraBar = document.createElement("div");
+  cameraBar.className = "media-camera";
+  cameraBar.append(takePhotoButton, recordVideoButton);
+
+  const hint = document.createElement("p");
+  hint.className = "field-hint";
+  hint.id = `${id}-hint`;
+  hint.textContent = `Up to ${MAX_MEDIA} photos or videos. Videos can be up to 100 MB.`;
+  input.setAttribute("aria-describedby", hint.id);
 
   const widget = document.createElement("div");
-  widget.className = "photo-field";
-  widget.append(input, dropZone, cameraButton, cameraInput, preview);
+  widget.className = "media-field";
+  widget.append(grid, cameraBar, photoCamera, videoCamera, hint);
   group.appendChild(widget);
+
+  const thumbnailUrl = (item) => {
+    if (!item.blob) return loadMediaUrl(thumbnailKey(item));
+    const source = item.type === "video" ? item.poster : item.blob;
+    if (!source) return Promise.resolve(null);
+    if (!ownUrls.has(item.key)) ownUrls.set(item.key, URL.createObjectURL(source));
+    return Promise.resolve(ownUrls.get(item.key));
+  };
+
+  const releaseUrl = (item) => {
+    const url = ownUrls.get(item.key);
+    if (url) URL.revokeObjectURL(url);
+    ownUrls.delete(item.key);
+  };
+
+  const createThumb = (item, index) => {
+    const label = `${item.type === "video" ? "Video" : "Photo"} ${index + 1}`;
+    const thumb = document.createElement("div");
+    thumb.className = "media-thumb";
+
+    const image = document.createElement("img");
+    image.alt = label;
+    thumb.appendChild(image);
+    thumbnailUrl(item).then((url) => {
+      if (url) {
+        image.src = url;
+      } else {
+        // No preview (e.g. a video the browser can't decode): show its label instead
+        image.remove();
+        const fallback = document.createElement("span");
+        fallback.className = "media-fallback";
+        fallback.textContent = label;
+        thumb.prepend(fallback);
+      }
+    });
+
+    if (item.type === "video") {
+      const play = document.createElement("span");
+      play.className = "media-play";
+      play.setAttribute("aria-hidden", "true");
+      thumb.appendChild(play);
+    }
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "media-remove";
+    remove.setAttribute("aria-label", `Remove ${label.toLowerCase()}`);
+    remove.textContent = "×";
+    remove.addEventListener("click", () => removeItem(item));
+    thumb.appendChild(remove);
+    return thumb;
+  };
+
+  const updateAddTile = () => {
+    const hasMedia = items.length > 0;
+    addTitle.textContent = busy ? "Processing…" : hasMedia ? "Add" : "Add photos or videos";
+    addHint.textContent = busy
+      ? "This only takes a moment."
+      : isMobileDevice
+        ? "Tap to choose from your library"
+        : "Click to choose, or drag them here";
+  };
+
+  const render = () => {
+    grid.querySelectorAll(".media-thumb").forEach((thumb) => thumb.remove());
+    items.forEach((item, index) => input.before(createThumb(item, index)));
+
+    const full = items.length >= MAX_MEDIA;
+    widget.classList.toggle("has-media", items.length > 0);
+    addTile.hidden = full;
+    input.disabled = full;
+    cameraBar.hidden = full || !isMobileDevice;
+    updateAddTile();
+  };
 
   const setBusy = (isBusy) => {
     busy = isBusy;
-    dropZone.classList.toggle("is-busy", isBusy);
-    cameraButton.disabled = isBusy;
-    dropTitle.textContent = isBusy ? "Processing photo…" : "Add a photo";
-    dropHint.textContent = isBusy
-      ? "This only takes a moment."
-      : isMobileDevice
-        ? "Tap to choose from your photos"
-        : "Click to choose, or drag an image here";
-  };
-  setBusy(false);
-
-  // Show the photo (or the drop zone) without reporting a change
-  const show = (blob) => {
-    photo = blob;
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    previewUrl = blob ? URL.createObjectURL(blob) : null;
-    image.src = previewUrl ?? "";
-    preview.hidden = !blob;
-    dropZone.hidden = Boolean(blob);
-    cameraButton.hidden = Boolean(blob) || !isMobileDevice;
-    // The Replace button takes over from the hidden drop zone
-    input.tabIndex = blob ? -1 : 0;
+    widget.classList.toggle("is-busy", isBusy);
+    takePhotoButton.disabled = isBusy;
+    recordVideoButton.disabled = isBusy;
+    updateAddTile();
   };
 
-  const handleFile = async (file) => {
-    if (!file || busy) return;
+  const removeItem = (item) => {
+    const index = items.indexOf(item);
+    items = items.filter((entry) => entry !== item);
+    releaseUrl(item);
     clearFieldError(input);
+    render();
+
+    // Keep focus nearby: the next item's remove button, else the previous, else the picker
+    const buttons = grid.querySelectorAll(".media-remove");
+    (buttons[index] ?? buttons[index - 1] ?? input).focus();
+    onChange?.({ added: [], removed: [item] });
+  };
+
+  const handleFiles = async (fileList) => {
+    const files = [...fileList];
+    if (files.length === 0 || busy) return;
+    clearFieldError(input);
+
+    const room = MAX_MEDIA - items.length;
+    const problems = [];
+    if (files.length > room) {
+      const skipped = files.length - room;
+      problems.push(
+        `A brew can have up to ${MAX_MEDIA} photos or videos, so ${skipped} ${
+          skipped === 1 ? "was" : "were"
+        } skipped.`
+      );
+    }
+
+    const added = [];
     setBusy(true);
     try {
-      show(await compressPhoto(file));
-      onChange?.();
-    } catch (error) {
-      setFieldError(input, error.message);
+      for (const file of files.slice(0, room)) {
+        try {
+          added.push(await prepareMedia(file));
+        } catch (error) {
+          problems.push(`${file.name}: ${error.message}`);
+        }
+      }
     } finally {
       setBusy(false);
       input.value = "";
-      cameraInput.value = "";
+      photoCamera.value = "";
+      videoCamera.value = "";
     }
+
+    if (added.length > 0) {
+      items = [...items, ...added];
+      render();
+      onChange?.({ added, removed: [] });
+    }
+    if (problems.length > 0) setFieldError(input, problems.join(" "));
   };
 
-  input.addEventListener("change", () => handleFile(input.files[0]));
-  cameraInput.addEventListener("change", () => handleFile(cameraInput.files[0]));
-  cameraButton.addEventListener("click", () => cameraInput.click());
-  retakeButton.addEventListener("click", () => cameraInput.click());
-  replaceButton.addEventListener("click", () => input.click());
-  removeButton.addEventListener("click", () => {
-    show(null);
-    clearFieldError(input);
-    onChange?.();
-    input.focus();
+  input.addEventListener("change", () => handleFiles(input.files));
+  photoCamera.addEventListener("change", () => handleFiles(photoCamera.files));
+  videoCamera.addEventListener("change", () => handleFiles(videoCamera.files));
+  takePhotoButton.addEventListener("click", () => photoCamera.click());
+  recordVideoButton.addEventListener("click", () => videoCamera.click());
+
+  widget.addEventListener("dragover", (event) => {
+    if (!event.dataTransfer.types.includes("Files")) return;
+    event.preventDefault();
+    widget.classList.add("is-dragging");
+  });
+  widget.addEventListener("dragleave", (event) => {
+    if (!widget.contains(event.relatedTarget)) {
+      widget.classList.remove("is-dragging");
+    }
+  });
+  widget.addEventListener("drop", (event) => {
+    event.preventDefault();
+    widget.classList.remove("is-dragging");
+    handleFiles(event.dataTransfer.files);
   });
 
-  dropZone.addEventListener("dragover", (event) => {
-    event.preventDefault();
-    dropZone.classList.add("is-dragging");
-  });
-  dropZone.addEventListener("dragleave", () =>
-    dropZone.classList.remove("is-dragging")
-  );
-  dropZone.addEventListener("drop", (event) => {
-    event.preventDefault();
-    dropZone.classList.remove("is-dragging");
-    handleFile(event.dataTransfer.files[0]);
-  });
+  const reset = (refs) => {
+    items.forEach(releaseUrl);
+    items = refs.map(toMediaRef);
+    render();
+  };
+  reset([]);
 
   return {
     input,
-    get: () => photo,
-    set: show,
-    clear: () => show(null),
+    getItems: () => [...items],
+    // Show stored items without reporting a change
+    setItems: reset,
+    clear: () => reset([]),
     isBusy: () => busy,
   };
 };
 
-// Full-size photo viewer
-const photoViewer = document.getElementById("photoViewer");
-const photoViewerImage = document.getElementById("photoViewerImage");
+// Full-size viewer that steps through a brew's photos and videos
+const mediaViewer = document.getElementById("mediaViewer");
+const viewerStage = document.getElementById("viewerStage");
+const viewerCounter = document.getElementById("viewerCounter");
+const viewerPrev = document.getElementById("viewerPrev");
+const viewerNext = document.getElementById("viewerNext");
+let viewerItems = [];
+let viewerIndex = 0;
+let viewerBrewLabel = "";
+// Bumped on every change so a slow load can't replace a newer item
+let viewerShowing = 0;
 
-const openPhotoViewer = (src, alt) => {
-  photoViewerImage.src = src;
-  photoViewerImage.alt = alt;
-  photoViewer.showModal();
+const viewerMessage = (text) => {
+  const message = document.createElement("p");
+  message.className = "viewer-message";
+  message.textContent = text;
+  return message;
 };
 
+const showViewerItem = async (index) => {
+  const total = viewerItems.length;
+  viewerIndex = (index + total) % total;
+  const item = viewerItems[viewerIndex];
+  const showing = ++viewerShowing;
+
+  viewerPrev.hidden = total < 2;
+  viewerNext.hidden = total < 2;
+  viewerCounter.hidden = total < 2;
+  viewerCounter.textContent = `${viewerIndex + 1} / ${total}`;
+
+  const url = await loadMediaUrl(item.key);
+  if (showing !== viewerShowing) return;
+
+  const kind = item.type === "video" ? "video" : "photo";
+  let element;
+  if (!url) {
+    element = viewerMessage(`This ${kind} is no longer available.`);
+  } else if (item.type === "video") {
+    element = document.createElement("video");
+    element.controls = true;
+    element.playsInline = true;
+    element.preload = "metadata";
+    element.src = url;
+    element.addEventListener("error", () =>
+      element.replaceWith(viewerMessage("This browser can't play this video."))
+    );
+  } else {
+    element = document.createElement("img");
+    element.src = url;
+    element.alt =
+      total > 1
+        ? `Photo ${viewerIndex + 1} of ${total} from the ${viewerBrewLabel} brew`
+        : `Photo of the ${viewerBrewLabel} brew`;
+  }
+  viewerStage.replaceChildren(element);
+};
+
+const openMediaViewer = (brew, index = 0) => {
+  viewerItems = brew.media;
+  viewerBrewLabel = brew.brand || "untitled";
+  viewerStage.replaceChildren();
+  showViewerItem(index);
+  mediaViewer.showModal();
+};
+
+viewerPrev.addEventListener("click", () => showViewerItem(viewerIndex - 1));
+viewerNext.addEventListener("click", () => showViewerItem(viewerIndex + 1));
 document
-  .getElementById("photoViewerClose")
-  .addEventListener("click", () => photoViewer.close());
+  .getElementById("viewerClose")
+  .addEventListener("click", () => mediaViewer.close());
+
+mediaViewer.addEventListener("keydown", (event) => {
+  // A focused video uses the arrow keys to seek
+  if (viewerItems.length < 2 || event.target.tagName === "VIDEO") return;
+  if (event.key === "ArrowLeft") showViewerItem(viewerIndex - 1);
+  else if (event.key === "ArrowRight") showViewerItem(viewerIndex + 1);
+});
+
 // Clicking the dimmed backdrop (the dialog itself, not its contents) closes it
-photoViewer.addEventListener("click", (event) => {
-  if (event.target === photoViewer) photoViewer.close();
+mediaViewer.addEventListener("click", (event) => {
+  if (event.target === mediaViewer) mediaViewer.close();
+});
+
+// Stop any playing video once the viewer closes
+mediaViewer.addEventListener("close", () => {
+  viewerShowing++;
+  viewerStage.replaceChildren();
 });
 
 // -------------------- CARDS --------------------
@@ -894,20 +1316,80 @@ const formatGrams = (value) =>
     ? `${value} g`
     : "—";
 
-// Brews matching the applied filters, in the chosen order
+// The text a search looks through: the bean, gear, tasting notes and observations
+const searchableText = (brew) =>
+  [brew.brand, brew.machine, brew.grinder, brew.observations, ...brew.tasteNotes]
+    .join(" ")
+    .toLowerCase();
+
+// Brews matching the search and applied filters, in the chosen order
 const getVisibleBrews = () => {
   const { roastLevel, sort, tags } = activeFilters;
+  // Every word searched for has to appear somewhere in the brew
+  const terms = searchQuery.toLowerCase().split(/\s+/).filter(Boolean);
 
   const visible = brewLog.filter((brew) => {
     const notes = brew.tasteNotes.map((note) => note.toLowerCase());
-    return (
-      (!roastLevel || brew.roastLevel === roastLevel) &&
-      tags.every((tag) => notes.includes(tag))
-    );
+    if (roastLevel && brew.roastLevel !== roastLevel) return false;
+    if (!tags.every((tag) => notes.includes(tag))) return false;
+    if (terms.length === 0) return true;
+    const text = searchableText(brew);
+    return terms.every((term) => text.includes(term));
   });
 
-  // ids are creation timestamps
-  return visible.sort((a, b) => (sort === "Oldest" ? a.id - b.id : b.id - a.id));
+  // ids are creation timestamps; unrated brews sort after rated ones
+  return visible.sort((a, b) => {
+    if (sort === "Oldest") return a.id - b.id;
+    if (sort === "Rating") return (b.rating ?? 0) - (a.rating ?? 0) || b.id - a.id;
+    return b.id - a.id;
+  });
+};
+
+// Cover of a brew's photos and videos, shown on the right of its card
+const createCardMedia = (brew) => {
+  const [cover] = brew.media;
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "card-photo";
+  button.setAttribute(
+    "aria-label",
+    `View ${formatMediaCount(brew.media)} of the ${brew.brand || "untitled"} brew`
+  );
+
+  const image = document.createElement("img");
+  image.alt = "";
+  image.loading = "lazy";
+  button.appendChild(image);
+
+  if (cover.type === "video") {
+    const play = document.createElement("span");
+    play.className = "media-play";
+    play.setAttribute("aria-hidden", "true");
+    button.appendChild(play);
+  }
+  if (brew.media.length > 1) {
+    const more = document.createElement("span");
+    more.className = "media-count";
+    more.setAttribute("aria-hidden", "true");
+    more.textContent = `+${brew.media.length - 1}`;
+    button.appendChild(more);
+  }
+
+  loadMediaUrl(thumbnailKey(cover)).then((url) => {
+    if (url) {
+      image.src = url;
+    } else if (brew.media.length === 1 && cover.type === "photo") {
+      // The only photo is gone, so there's nothing to show
+      button.remove();
+    } else {
+      button.classList.add("no-preview");
+    }
+  });
+
+  button.addEventListener("click", () => {
+    if (!selectMode) openMediaViewer(brew);
+  });
+  return button;
 };
 
 // Build the read-only card for a brew (all user text goes through textContent)
@@ -934,6 +1416,7 @@ const createBrewCard = (brew) => {
     timeStyle: "short",
   });
   date.appendChild(time);
+  if (isRating(brew.rating)) date.appendChild(createRatingStars(brew.rating));
   heading.append(title, date);
   header.appendChild(heading);
 
@@ -945,7 +1428,7 @@ const createBrewCard = (brew) => {
   }
   card.appendChild(header);
 
-  // Brew details on the left, photo (if any) on the right
+  // Brew details on the left, photos and videos (if any) on the right
   const body = document.createElement("div");
   body.className = "card-body";
   const main = document.createElement("div");
@@ -974,30 +1457,7 @@ const createBrewCard = (brew) => {
     });
   }
 
-  if (brew.hasPhoto) {
-    const alt = `Photo of the ${brew.brand || "untitled"} brew`;
-    const photoButton = document.createElement("button");
-    photoButton.type = "button";
-    photoButton.className = "card-photo";
-    photoButton.setAttribute("aria-label", `View ${alt.toLowerCase()}`);
-    const image = document.createElement("img");
-    image.alt = alt;
-    image.loading = "lazy";
-    photoButton.appendChild(image);
-    // Shown on the right of the card body; click it for the full-size view
-    body.appendChild(photoButton);
-
-    loadPhotoUrl(brew.id).then((url) => {
-      if (!url) {
-        photoButton.remove();
-        return;
-      }
-      image.src = url;
-      photoButton.addEventListener("click", () => {
-        if (!selectMode) openPhotoViewer(url, alt);
-      });
-    });
-  }
+  if (brew.media.length > 0) body.appendChild(createCardMedia(brew));
 
   const gearParts = [
     brew.machine,
@@ -1074,6 +1534,7 @@ const EDIT_FIELDS = [
     type: "text",
     placeholder: "00:28.50",
   },
+  { name: "rating", label: "Rating", type: "rating" },
   {
     name: "tasteNotes",
     label: "Tasting notes",
@@ -1104,11 +1565,25 @@ const openEditor = (card, brew) => {
   editForm.appendChild(status);
 
   const inputs = {};
+  let rating;
   EDIT_FIELDS.forEach(({ name, label, type, maxLength, placeholder }) => {
     const field = document.createElement("div");
     field.className = "edit-field";
 
     const id = `edit-${brew.id}-${name}`;
+    if (type === "rating") {
+      // A group of stars is named by a plain element rather than a <label>
+      const labelEl = document.createElement("span");
+      labelEl.id = id;
+      labelEl.className = "label";
+      labelEl.textContent = label;
+      field.appendChild(labelEl);
+      editForm.appendChild(field);
+      rating = createRatingInput(field, { labelledBy: id });
+      inputs[name] = rating.input;
+      return;
+    }
+
     const labelEl = document.createElement("label");
     labelEl.htmlFor = id;
     labelEl.textContent = label;
@@ -1145,33 +1620,22 @@ const openEditor = (card, brew) => {
   inputs.doseIn.value = brew.doseIn ?? "";
   inputs.doseOut.value = brew.doseOut ?? "";
   inputs.extractionTime.value = brew.extractionTime ?? "";
+  rating.set(brew.rating);
   inputs.tasteNotes.value = brew.tasteNotes.join(", ");
   inputs.observations.value = brew.observations ?? "";
 
-  // Photo: only touch storage on save if the user changed it
-  const photoGroup = document.createElement("div");
-  photoGroup.className = "edit-field";
-  const photoLabel = document.createElement("label");
-  photoLabel.htmlFor = `edit-${brew.id}-photo`;
-  photoLabel.textContent = "Photo";
-  photoGroup.appendChild(photoLabel);
-  editForm.appendChild(photoGroup);
+  // New photos and videos are only stored once the edit is saved
+  const mediaGroup = document.createElement("div");
+  mediaGroup.className = "edit-field";
+  const mediaLabel = document.createElement("label");
+  mediaLabel.htmlFor = `edit-${brew.id}-media`;
+  mediaLabel.textContent = "Photos & videos";
+  mediaGroup.appendChild(mediaLabel);
+  editForm.appendChild(mediaGroup);
 
-  let photoChanged = false;
-  const editPhoto = createPhotoField(photoGroup, {
-    id: `edit-${brew.id}-photo`,
-    onChange: () => {
-      photoChanged = true;
-    },
-  });
-  inputs.photo = editPhoto.input;
-  if (brew.hasPhoto) {
-    getPhoto(brew.id)
-      .then((blob) => {
-        if (blob && !photoChanged) editPhoto.set(blob);
-      })
-      .catch(() => {});
-  }
+  const editMedia = createMediaField(mediaGroup, { id: `edit-${brew.id}-media` });
+  editMedia.setItems(brew.media);
+  inputs.media = editMedia.input;
 
   const actions = document.createElement("div");
   actions.className = "card-actions";
@@ -1196,6 +1660,7 @@ const openEditor = (card, brew) => {
       doseIn: readNumber(inputs.doseIn),
       extractionMs: parseTime(inputs.extractionTime.value),
       doseOut: readNumber(inputs.doseOut),
+      rating: rating.get(),
       tasteNotes: inputs.tasteNotes.value
         .split(",")
         .map(normalizeTag)
@@ -1204,8 +1669,8 @@ const openEditor = (card, brew) => {
     };
 
     const errors = validateBrew(values);
-    if (editPhoto.isBusy()) {
-      errors.push({ field: "photo", message: "Still processing the photo. Try again in a moment." });
+    if (editMedia.isBusy()) {
+      errors.push({ field: "media", message: "Still processing your photos and videos. Try again in a moment." });
     }
     if (errors.length > 0) {
       reportErrors(errors, (field) => inputs[field], status);
@@ -1216,20 +1681,24 @@ const openEditor = (card, brew) => {
     showConfirm("Save changes to this brew?", async (confirmed) => {
       if (!confirmed) return;
 
-      const newPhoto = editPhoto.get();
-      const updatedBrew = { ...brew, ...toBrewFields(values) };
-      if (photoChanged) {
-        if (newPhoto) {
-          try {
-            await putPhoto(brew.id, newPhoto);
-          } catch {
-            setStatus(status, "error", "Couldn't save the photo. Your browser's storage may be full.");
-            return;
-          }
-        }
-        updatedBrew.hasPhoto = Boolean(newPhoto);
+      // Store what was added before the brew points at it
+      const items = editMedia.getItems();
+      const added = items.filter((item) => item.blob);
+      const kept = new Set(items.map((item) => item.key));
+      const removed = brew.media.filter((item) => !kept.has(item.key));
+      try {
+        await Promise.all(added.map(storeMedia));
+      } catch {
+        deleteMedia(added);
+        setStatus(status, "error", "Couldn't save your photos and videos. Your browser's storage may be full.");
+        return;
       }
 
+      const updatedBrew = {
+        ...brew,
+        ...toBrewFields(values),
+        media: items.map(toMediaRef),
+      };
       const previousLog = brewLog;
       brewLog = brewLog.map((entry) =>
         entry.id === brew.id ? updatedBrew : entry
@@ -1237,12 +1706,12 @@ const openEditor = (card, brew) => {
 
       if (!persistBrewLog(status)) {
         brewLog = previousLog;
+        deleteMedia(added);
         return;
       }
-      if (photoChanged) {
-        if (!newPhoto) await deletePhoto(brew.id);
-        forgetPhotoUrl(brew.id);
-      }
+      deleteMedia(removed);
+      forgetMediaUrls(removed);
+      editMedia.clear();
       renderCoffeeCard();
     });
   });
@@ -1250,6 +1719,7 @@ const openEditor = (card, brew) => {
   cancelButton.addEventListener("click", () => {
     showConfirm("Discard your changes?", (confirmed) => {
       if (confirmed) {
+        editMedia.clear();
         renderCoffeeCard();
       }
     });
@@ -1281,10 +1751,27 @@ const renderCoffeeCard = () => {
       emptyMessage.textContent =
         "No brews yet. Pull your first shot and log it above.";
     } else {
-      emptyMessage.textContent = "No brews match these filters.";
-      const clearButton = createCardButton("Clear filters", "link-btn");
+      const hasFilters =
+        Boolean(activeFilters.roastLevel) || activeFilters.tags.length > 0;
+      emptyMessage.textContent = hasFilters
+        ? "No brews match these filters."
+        : `No brews match “${searchQuery}”.`;
+      const clearLabel = !searchQuery
+        ? "Clear filters"
+        : hasFilters
+          ? "Clear search and filters"
+          : "Clear search";
+      const clearButton = createCardButton(clearLabel, "link-btn");
       clearButton.classList.remove("card-btn");
-      clearButton.addEventListener("click", () => resetFiltersButton.click());
+      clearButton.addEventListener("click", () => {
+        searchInput.value = "";
+        searchQuery = "";
+        if (hasFilters) {
+          resetFiltersButton.click();
+        } else {
+          renderCoffeeCard();
+        }
+      });
       emptyMessage.appendChild(clearButton);
     }
     brewLogContainer.appendChild(emptyMessage);
@@ -1301,13 +1788,14 @@ const cardDelete = (id) => {
     if (!confirmed) return;
 
     const previousLog = brewLog;
+    const media = brewLog.find((entry) => entry.id === id)?.media ?? [];
     brewLog = brewLog.filter((entry) => entry.id !== id);
     if (!persistBrewLog()) {
       brewLog = previousLog;
       return;
     }
-    deletePhoto(id);
-    forgetPhotoUrl(id);
+    deleteMedia(media);
+    forgetMediaUrls(media);
     renderCoffeeCard();
   });
 };
@@ -1369,7 +1857,7 @@ selectAll.addEventListener("change", () => {
 document.addEventListener("keydown", (event) => {
   const modalOpen =
     !document.getElementById("confirmModal").classList.contains("hidden") ||
-    photoViewer.open;
+    mediaViewer.open;
   if (event.key === "Escape" && selectMode && !modalOpen) {
     setSelectMode(false);
     selectButton.focus();
@@ -1386,15 +1874,16 @@ bulkDeleteButton.addEventListener("click", () => {
 
     const doomed = new Set(ids);
     const previousLog = brewLog;
+    const media = brewLog
+      .filter((entry) => doomed.has(entry.id))
+      .flatMap((entry) => entry.media);
     brewLog = brewLog.filter((entry) => !doomed.has(entry.id));
     if (!persistBrewLog(libraryStatus)) {
       brewLog = previousLog;
       return;
     }
-    ids.forEach((id) => {
-      deletePhoto(id);
-      forgetPhotoUrl(id);
-    });
+    deleteMedia(media);
+    forgetMediaUrls(media);
     setSelectMode(false);
     setStatus(
       libraryStatus,
@@ -1561,7 +2050,7 @@ const readSavedFilters = () => {
 
   return {
     roastLevel: ROAST_LEVELS.includes(saved.roastLevel) ? saved.roastLevel : "",
-    sort: saved.sort === "Oldest" ? "Oldest" : "",
+    sort: ["Oldest", "Rating"].includes(saved.sort) ? saved.sort : "",
     tags: Array.isArray(saved.tags)
       ? saved.tags.filter((tag) => typeof tag === "string")
       : [],
@@ -1584,22 +2073,49 @@ resetFiltersButton.addEventListener("click", () => {
   applyFilters(cleared);
 });
 
+// Search applies as you type and isn't remembered between visits
+const searchInput = document.getElementById("searchBrews");
+
+searchInput.addEventListener("input", () => {
+  searchQuery = searchInput.value.trim();
+  // Re-rendering would throw away an open edit form; the search applies when it closes
+  if (!editingCard) renderCoffeeCard();
+});
+
 // -------------------- DRAFT --------------------
 
-// Main form photo; an unsaved photo is kept in IndexedDB alongside the draft
-const mainPhoto = createPhotoField(document.getElementById("photoGroup"), {
-  id: "photoInput",
-  onChange: () => {
-    const photo = mainPhoto.get();
-    if (photo) {
-      putPhoto(DRAFT_PHOTO_KEY, photo).catch(() => {});
-    } else {
-      deletePhoto(DRAFT_PHOTO_KEY);
-    }
+const shotRating = createRatingInput(document.getElementById("ratingGroup"), {
+  labelledBy: "ratingLabel",
+  onChange: () => saveDraft(),
+});
+formFields.rating = shotRating.input;
+
+// Main form photos and videos are stored as soon as they're added, so the
+// draft can keep them; saving the brew then just points at them
+const mainMedia = createMediaField(document.getElementById("mediaGroup"), {
+  id: "mediaInput",
+  onChange: ({ added, removed }) => {
+    added.forEach((item) => {
+      item.saved = storeMedia(item);
+      item.saved.catch(() => {}); // retried when the brew is saved
+    });
+    deleteMedia(removed);
+    forgetMediaUrls(removed);
     saveDraft();
   },
 });
-formFields.photo = mainPhoto.input;
+formFields.media = mainMedia.input;
+
+// Wait for an added item to finish storing, retrying once if it failed
+const ensureStored = async (item) => {
+  if (!item.blob) return; // restored from a draft, so already stored
+  try {
+    await (item.saved ??= storeMedia(item));
+  } catch {
+    item.saved = storeMedia(item);
+    await item.saved;
+  }
+};
 
 const DRAFT_TEXT_FIELDS = [
   "brand",
@@ -1616,7 +2132,8 @@ const DRAFT_TEXT_FIELDS = [
 const saveDraft = () => {
   const draft = {
     tasteNotes: tastingNotes.getTags(),
-    hasPhoto: Boolean(mainPhoto.get()),
+    rating: shotRating.get(),
+    media: mainMedia.getItems().map(toMediaRef),
   };
   DRAFT_TEXT_FIELDS.forEach((key) => {
     draft[key] = formFields[key].value;
@@ -1626,9 +2143,11 @@ const saveDraft = () => {
     draft.extractionTime = extractionTimeDisplay.value;
   }
 
+  // Carried-over values don't count, like the pre-filled brand and gear
   const hasContent =
-    draft.hasPhoto ||
-    draft.tasteNotes.length > 0 ||
+    draft.media.length > 0 ||
+    draft.rating !== null ||
+    draft.tasteNotes.join() !== carriedNotes.join() ||
     draft.extractionTime ||
     ["grindSize", "doseIn", "doseOut", "observations"].some(
       (key) => draft[key].trim() !== ""
@@ -1637,21 +2156,17 @@ const saveDraft = () => {
   if (hasContent) {
     writeStorage("draft", draft);
   } else {
-    removeDraftFields();
+    clearDraft();
   }
 };
 
-const removeDraftFields = () => {
+// The draft's photos and videos stay stored: a saved brew now points at them
+const clearDraft = () => {
   try {
     localStorage.removeItem("draft");
   } catch {
     // Storage unavailable: nothing to clear
   }
-};
-
-const clearDraft = () => {
-  removeDraftFields();
-  deletePhoto(DRAFT_PHOTO_KEY);
 };
 
 // Returns true if a draft was put back into the form
@@ -1671,12 +2186,11 @@ const restoreDraft = () => {
       : null;
   if (draftMs !== null) extractionTimeDisplay.value = dateToStr(draftMs);
   if (Array.isArray(draft.tasteNotes)) tastingNotes.set(draft.tasteNotes);
-  if (draft.hasPhoto === true) {
-    getPhoto(DRAFT_PHOTO_KEY)
-      .then((blob) => {
-        if (blob && !mainPhoto.get()) mainPhoto.set(blob);
-      })
-      .catch(() => {});
+  if (isRating(draft.rating)) shotRating.set(draft.rating);
+  if (Array.isArray(draft.media)) {
+    mainMedia.setItems(readMediaRefs(draft.media));
+  } else if (draft.hasPhoto === true) {
+    mainMedia.setItems([{ key: DRAFT_PHOTO_KEY, type: "photo" }]);
   }
 
   updateRatioPreview();
@@ -1688,7 +2202,7 @@ form.addEventListener("change", saveDraft);
 
 // -------------------- SAVE --------------------
 
-// Fill the brand/roast/machine/grinder fields from saved preferences
+// Fill the brand/roast/machine/grinder fields and tasting notes from the last brew
 const applyPreferences = (preferences) => {
   if (!preferences || typeof preferences !== "object") return;
 
@@ -1700,6 +2214,10 @@ const applyPreferences = (preferences) => {
   if (ROAST_LEVELS.includes(preferences.roastLevel)) {
     roastLevel.value = preferences.roastLevel;
   }
+  if (Array.isArray(preferences.tasteNotes)) {
+    tastingNotes.set(preferences.tasteNotes);
+    carriedNotes = tastingNotes.getTags();
+  }
 };
 
 // Reset form inputs, tags and timer
@@ -1707,7 +2225,8 @@ const resetForm = () => {
   form.reset();
   resetTimer();
   tastingNotes.clear();
-  mainPhoto.clear();
+  shotRating.set(null);
+  mainMedia.clear();
   clearAllFieldErrors(form);
   updateRatioPreview();
 };
@@ -1732,6 +2251,7 @@ const saveCoffeeLog = async (event) => {
     doseIn: readNumber(doseIn),
     extractionMs: parseTime(extractionTimeDisplay.value),
     doseOut: readNumber(doseOut),
+    rating: shotRating.get(),
     tasteNotes: tastingNotes.getTags(),
     observations: observations.value,
   };
@@ -1740,36 +2260,36 @@ const saveCoffeeLog = async (event) => {
   if (pendingTagError && !errors.some(({ field }) => field === "tasteNotes")) {
     errors.push({ field: "tasteNotes", message: pendingTagError });
   }
-  if (mainPhoto.isBusy()) {
-    errors.push({ field: "photo", message: "Still processing the photo. Try again in a moment." });
+  if (mainMedia.isBusy()) {
+    errors.push({ field: "media", message: "Still processing your photos and videos. Try again in a moment." });
   }
   if (errors.length > 0) {
     reportErrors(errors, (field) => formFields[field], statusArea);
     return;
   }
 
-  // Store the photo first so the brew never points at a missing one
-  const id = Date.now();
-  const photo = mainPhoto.get();
-  if (photo) {
-    saveButton.disabled = true;
-    try {
-      await putPhoto(id, photo);
-    } catch {
-      setStatus(statusArea, "error", "Couldn't save the photo. Your browser's storage may be full.");
-      return;
-    } finally {
-      saveButton.disabled = false;
-    }
+  // Make sure every photo and video is stored so the brew never points at a missing one
+  const items = mainMedia.getItems();
+  saveButton.disabled = true;
+  try {
+    await Promise.all(items.map(ensureStored));
+  } catch {
+    setStatus(statusArea, "error", "Couldn't save your photos and videos. Your browser's storage may be full.");
+    return;
+  } finally {
+    saveButton.disabled = false;
   }
 
   // Create a new brew entry object and save it
-  const coffeeBrew = { id, ...toBrewFields(values) };
-  if (photo) coffeeBrew.hasPhoto = true;
+  const coffeeBrew = {
+    id: Date.now(),
+    ...toBrewFields(values),
+    media: items.map(toMediaRef),
+  };
   brewLog.unshift(coffeeBrew);
   if (!persistBrewLog()) {
+    // The photos and videos stay with the unsaved form
     brewLog.shift();
-    if (photo) deletePhoto(id);
     return;
   }
 
@@ -1779,6 +2299,7 @@ const saveCoffeeLog = async (event) => {
     roastLevel: coffeeBrew.roastLevel,
     machine: coffeeBrew.machine,
     grinder: coffeeBrew.grinder,
+    tasteNotes: coffeeBrew.tasteNotes,
   };
   writeStorage("lastUsed", lastUsed);
 
@@ -1793,21 +2314,75 @@ const saveCoffeeLog = async (event) => {
 // -------------------- EXPORT / IMPORT --------------------
 
 const EXPORT_APP_NAME = "espresso-plus-plus";
-const MAX_IMPORT_BYTES = 100 * 1024 * 1024;
+const BACKUP_MANIFEST = "brews.json";
+// Older backups are a single JSON file with photos inside
+const MAX_JSON_IMPORT_BYTES = 100 * 1024 * 1024;
+const EXTENSIONS_BY_TYPE = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "video/mp4": "mp4",
+  "video/quicktime": "mov",
+  "video/webm": "webm",
+  "video/x-m4v": "m4v",
+};
 
-// Attach each brew's photo as a data URL so the export is one portable file
-const brewsWithPhotos = () =>
-  Promise.all(
-    brewLog.map(async ({ hasPhoto, ...brew }) => {
-      if (!hasPhoto) return brew;
-      try {
-        const blob = await getPhoto(brew.id);
-        return blob ? { ...brew, photo: await blobToDataUrl(blob) } : brew;
-      } catch {
-        return brew;
+const extensionFor = (mime) =>
+  EXTENSIONS_BY_TYPE[mime] ??
+  (mime.split("/")[1]?.replace(/[^a-z0-9]/gi, "") || "bin");
+
+// Gather brews.json plus every photo and video as files for the backup zip
+const collectBackupFiles = async () => {
+  const files = [];
+  const brews = [];
+
+  for (const { media, ...brew } of brewLog) {
+    const refs = [];
+    for (const [index, item] of media.entries()) {
+      const blob = await getMediaBlob(item.key).catch(() => null);
+      if (!blob) continue;
+
+      const mime = blob.type || (item.type === "photo" ? "image/jpeg" : "video/mp4");
+      const path = `media/${brew.id}-${index + 1}`;
+      const ref = { type: item.type, file: `${path}.${extensionFor(mime)}`, mime };
+      files.push({ name: ref.file, blob });
+
+      if (item.type === "video") {
+        const poster = await getMediaBlob(posterKey(item.key)).catch(() => null);
+        if (poster) {
+          ref.poster = `${path}-poster.jpg`;
+          files.push({ name: ref.poster, blob: poster });
+        }
       }
-    })
-  );
+      refs.push(ref);
+    }
+    brews.push({ ...brew, media: refs });
+  }
+
+  const manifest = {
+    app: EXPORT_APP_NAME,
+    version: 3,
+    exportedAt: new Date().toISOString(),
+    brews,
+  };
+  files.unshift({
+    name: BACKUP_MANIFEST,
+    blob: new Blob([JSON.stringify(manifest, null, 2)], {
+      type: "application/json",
+    }),
+  });
+  return { files, brews };
+};
+
+const downloadBlob = (blob, filename) => {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  // Give the browser time to start a large download before letting go of it
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+};
 
 const exportBrews = async () => {
   if (brewLog.length === 0) {
@@ -1816,30 +2391,21 @@ const exportBrews = async () => {
   }
 
   exportButton.disabled = true;
-  const brews = await brewsWithPhotos();
-  exportButton.disabled = false;
+  setStatus(libraryStatus, "info", "Preparing your backup…");
+  try {
+    const { files, brews } = await collectBackupFiles();
+    const zip = await createZip(files);
+    downloadBlob(zip, `espresso-brews-${new Date().toISOString().slice(0, 10)}.zip`);
 
-  const data = {
-    app: EXPORT_APP_NAME,
-    version: 2,
-    exportedAt: new Date().toISOString(),
-    brews,
-  };
-  const blob = new Blob([JSON.stringify(data, null, 2)], {
-    type: "application/json",
-  });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `espresso-brews-${new Date().toISOString().slice(0, 10)}.json`;
-  link.click();
-  URL.revokeObjectURL(url);
-
-  const count = brews.length;
-  const photos = brews.filter((brew) => brew.photo).length;
-  let message = `Exported ${count} brew${count === 1 ? "" : "s"}`;
-  if (photos > 0) message += ` with ${photos} photo${photos === 1 ? "" : "s"}`;
-  setStatus(libraryStatus, "success", `${message}.`);
+    const media = brews.flatMap((brew) => brew.media);
+    let message = `Exported ${brews.length} brew${brews.length === 1 ? "" : "s"}`;
+    if (media.length > 0) message += ` with ${formatMediaCount(media)}`;
+    setStatus(libraryStatus, "success", `${message}.`);
+  } catch {
+    setStatus(libraryStatus, "error", "Couldn't create the backup. It may be too large.");
+  } finally {
+    exportButton.disabled = false;
+  }
 };
 
 // Run an imported entry through the same checks as the form; null if unusable
@@ -1858,23 +2424,86 @@ const normalizeImportedBrew = (raw) => {
     doseIn: raw.doseIn,
     extractionMs: parseTime(String(raw.extractionTime ?? "")),
     doseOut: raw.doseOut,
+    rating: raw.rating ?? null,
     tasteNotes,
     observations: String(raw.observations ?? ""),
   };
 
   if (validateBrew(values).length > 0) return null;
-  return { id: raw.id, ...toBrewFields(values) };
+  return { id: raw.id, ...toBrewFields(values), media: [] };
+};
+
+// One photo or video listed in a zip backup, ready to store; null if it can't be used
+const readBackupMedia = (ref, files) => {
+  if (!ref || typeof ref !== "object") return null;
+  const file = files.get(ref.file);
+  if (!file) return null;
+
+  if (
+    ref.type === "photo" &&
+    PHOTO_TYPES.includes(ref.mime) &&
+    file.size <= MAX_STORED_PHOTO_BYTES
+  ) {
+    return {
+      key: newMediaKey(),
+      type: "photo",
+      blob: new Blob([file], { type: ref.mime }),
+    };
+  }
+
+  if (
+    ref.type === "video" &&
+    VIDEO_TYPE.test(ref.mime) &&
+    file.size <= MAX_VIDEO_BYTES
+  ) {
+    const poster = files.get(ref.poster);
+    return {
+      key: newMediaKey(),
+      type: "video",
+      blob: new Blob([file], { type: ref.mime }),
+      poster:
+        poster && poster.size <= MAX_STORED_PHOTO_BYTES
+          ? new Blob([poster], { type: "image/jpeg" })
+          : null,
+    };
+  }
+  return null;
+};
+
+// The photos and videos an imported entry brings with it
+const importedMedia = async (entry, files) => {
+  if (Array.isArray(entry.media)) {
+    return entry.media
+      .slice(0, MAX_MEDIA)
+      .map((ref) => readBackupMedia(ref, files))
+      .filter(Boolean);
+  }
+  // Older JSON backups held at most one photo, as a data URL
+  const photo = await dataUrlToPhoto(entry.photo);
+  return photo ? [{ key: newMediaKey(), type: "photo", blob: photo }] : [];
 };
 
 const importBrews = async (file) => {
-  if (file.size > MAX_IMPORT_BYTES) {
+  const zipped = await isZip(file).catch(() => false);
+  if (!zipped && file.size > MAX_JSON_IMPORT_BYTES) {
     setStatus(libraryStatus, "error", "That file is too large to be a brew export.");
     return;
   }
 
   let entries;
+  let files = new Map();
   try {
-    const data = JSON.parse(await file.text());
+    let data;
+    if (zipped) {
+      files = await readZip(file);
+      const manifest = files.get(BACKUP_MANIFEST);
+      if (!manifest || manifest.size > MAX_JSON_IMPORT_BYTES) {
+        throw new Error("No brews.json");
+      }
+      data = JSON.parse(await manifest.text());
+    } else {
+      data = JSON.parse(await file.text());
+    }
     entries = Array.isArray(data) ? data : data?.brews;
     if (!Array.isArray(entries)) throw new Error("No brews array");
   } catch {
@@ -1884,7 +2513,7 @@ const importBrews = async (file) => {
 
   const existingIds = new Set(brewLog.map((brew) => brew.id));
   const added = [];
-  const photoFor = new Map();
+  const sourceFor = new Map();
   let invalid = 0;
 
   entries.forEach((entry) => {
@@ -1894,7 +2523,7 @@ const importBrews = async (file) => {
     } else if (!existingIds.has(brew.id)) {
       existingIds.add(brew.id);
       added.push(brew);
-      if (entry.photo) photoFor.set(brew.id, entry.photo);
+      sourceFor.set(brew.id, entry);
     }
   });
 
@@ -1906,18 +2535,19 @@ const importBrews = async (file) => {
     return;
   }
 
-  // Store valid photos first; a brew whose photo can't be used is kept without it
+  // Store photos and videos first; any that can't be stored are left off their brew
   importButton.disabled = true;
-  const photoIds = [];
+  setStatus(libraryStatus, "info", "Importing…");
+  const stored = [];
   for (const brew of added) {
-    const photo = await dataUrlToPhoto(photoFor.get(brew.id));
-    if (!photo) continue;
-    try {
-      await putPhoto(brew.id, photo);
-      brew.hasPhoto = true;
-      photoIds.push(brew.id);
-    } catch {
-      // Storage full: import the brew without its photo
+    for (const item of await importedMedia(sourceFor.get(brew.id), files)) {
+      try {
+        await storeMedia(item);
+        stored.push(item);
+        brew.media.push(toMediaRef(item));
+      } catch {
+        // Storage full: import the brew without it
+      }
     }
   }
   importButton.disabled = false;
@@ -1926,15 +2556,13 @@ const importBrews = async (file) => {
   brewLog = [...brewLog, ...added].sort((a, b) => b.id - a.id);
   if (!persistBrewLog(libraryStatus)) {
     brewLog = previous;
-    photoIds.forEach(deletePhoto);
+    deleteMedia(stored);
     return;
   }
 
   renderCoffeeCard();
   let message = `Imported ${added.length} brew${added.length === 1 ? "" : "s"}`;
-  if (photoIds.length > 0) {
-    message += ` with ${photoIds.length} photo${photoIds.length === 1 ? "" : "s"}`;
-  }
+  if (stored.length > 0) message += ` with ${formatMediaCount(stored)}`;
   message += ".";
   if (invalid > 0) {
     message += ` Skipped ${invalid} that ${invalid === 1 ? "wasn't" : "weren't"} valid.`;
@@ -1961,11 +2589,18 @@ const loadSavedBrewsFromLocalStorage = () => {
     .filter(
       (brew) => brew && typeof brew === "object" && Number.isFinite(brew.id)
     )
-    .map((brew) => ({
+    .map(({ hasPhoto, ...brew }) => ({
       ...brew,
       tasteNotes: Array.isArray(brew.tasteNotes)
         ? brew.tasteNotes.filter((note) => typeof note === "string")
         : [],
+      rating: isRating(brew.rating) ? brew.rating : null,
+      // Older versions kept a single photo under the brew's id
+      media: Array.isArray(brew.media)
+        ? readMediaRefs(brew.media)
+        : hasPhoto === true
+          ? [{ key: brew.id, type: "photo" }]
+          : [],
     }));
 
   setFiltersOpen(readStorage("filtersOpen", true) !== false, { animate: false });

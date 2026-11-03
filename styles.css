@@ -123,6 +123,18 @@ textarea {
   outline-offset: 2px;
 }
 
+/* Hidden on screen but still read by screen readers */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* Navigation bar */
 .navbar {
   position: relative;
@@ -331,6 +343,12 @@ textarea {
   color: var(--success);
   background-color: var(--success-bg);
   border-color: var(--success);
+}
+
+.status-info {
+  color: var(--text-muted);
+  background-color: var(--surface-sunken);
+  border-color: var(--card-border);
 }
 
 /* -------------------- TIMER & RATIO -------------------- */
@@ -546,6 +564,28 @@ textarea {
 
 .library-btn:hover {
   background-color: var(--surface-sunken);
+}
+
+.search-bar {
+  margin: 0 0 1rem;
+}
+
+.search-bar input {
+  width: 100%;
+  padding: 0.75rem 1.1rem;
+  font-size: 1rem;
+  color: var(--text-color);
+  background-color: var(--surface);
+  border: 1px solid var(--card-border);
+  border-radius: 999px;
+  box-shadow: var(--shadow-sm);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.search-bar input:focus {
+  outline: none;
+  border-color: var(--caramel);
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
 .filterBrews {
@@ -887,7 +927,8 @@ textarea {
   gap: 0.25rem 1rem;
 }
 
-.edit-field label {
+.edit-field label,
+.edit-field .label {
   font-size: 0.9rem;
   font-weight: 600;
 }
@@ -908,15 +949,110 @@ textarea {
   display: none;
 }
 
-/* -------------------- PHOTOS -------------------- */
+/* -------------------- RATING -------------------- */
+.rating-field {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.star-rating {
+  display: flex;
+  align-items: center;
+}
+
+/* The radios stay focusable but are drawn as the stars after them */
+.star-rating .star-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.star-rating .star {
+  display: inline-block;
+  margin: 0;
+  padding: 0 0.1rem;
+  font-size: 1.85rem;
+  font-weight: 400;
+  line-height: 1;
+  color: var(--input-border);
+  cursor: pointer;
+  transition: color 0.15s ease, transform 0.1s ease;
+}
+
+/* Fill the picked star and every star before it */
+.star-rating .star-input:checked + .star,
+.star-rating .star:has(~ .star-input:checked) {
+  color: var(--caramel);
+}
+
+.star-rating .star-input:focus-visible + .star {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 1px;
+  border-radius: 4px;
+}
+
+.star-rating .star:active {
+  transform: scale(0.92);
+}
+
+/* Preview a rating on hover; touch screens skip this so a tap doesn't stick */
+@media (hover: hover) {
+  .star-rating:has(.star:hover) .star {
+    color: var(--input-border);
+  }
+
+  .star-rating:has(.star:hover) .star:hover,
+  .star-rating:has(.star:hover) .star:has(~ .star:hover) {
+    color: var(--caramel);
+  }
+}
+
+.rating-clear {
+  padding: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-decoration: underline;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.rating-clear:hover {
+  color: var(--accent-color);
+}
+
+.rating-clear[hidden] {
+  display: none;
+}
+
+.card-rating {
+  margin-left: 0.5rem;
+  font-size: 0.9rem;
+  letter-spacing: 0.05em;
+  color: var(--caramel);
+}
+
+.card-rating-empty {
+  color: var(--card-border);
+}
+
+/* -------------------- PHOTOS & VIDEOS -------------------- */
 .optional {
   font-weight: 400;
   color: var(--text-muted);
 }
 
-/* The file input stays focusable but is drawn by the drop zone */
-.input-group .photo-input,
-.edit-field .photo-input {
+/* The file inputs stay focusable but are drawn by the add tile */
+.input-group .media-input,
+.edit-field .media-input {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -927,13 +1063,98 @@ textarea {
   border: 0;
 }
 
-.photo-field {
+.media-field {
   position: relative;
   min-width: 0;
 }
 
-.input-group .photo-drop,
-.edit-field .photo-drop {
+.media-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 0.6rem;
+  border-radius: var(--radius-sm);
+}
+
+.media-field.is-dragging .media-grid {
+  outline: 2px dashed var(--caramel);
+  outline-offset: 4px;
+}
+
+.media-thumb {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  background-color: var(--surface-sunken);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-sm);
+}
+
+.media-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.media-fallback {
+  position: absolute;
+  inset: auto 0 0.4rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.media-remove {
+  position: absolute;
+  top: 0.3rem;
+  right: 0.3rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.65rem;
+  height: 1.65rem;
+  padding: 0;
+  font-size: 1.1rem;
+  line-height: 1;
+  color: #fff;
+  background-color: rgba(20, 12, 8, 0.65);
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.media-remove:hover {
+  background-color: var(--danger);
+}
+
+/* A round play badge drawn with CSS, for video thumbnails */
+.media-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 2.2rem;
+  height: 2.2rem;
+  background-color: rgba(20, 12, 8, 0.6);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.media-play::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 55%;
+  border-style: solid;
+  border-width: 0.45rem 0 0.45rem 0.75rem;
+  border-color: transparent transparent transparent #fff;
+  transform: translate(-50%, -50%);
+}
+
+.input-group .media-add,
+.edit-field .media-add {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -951,98 +1172,99 @@ textarea {
     box-shadow 0.2s ease;
 }
 
-.edit-field .photo-drop {
+/* With nothing added yet, the add tile is a full-width drop zone */
+.media-field:not(.has-media) .media-add {
+  grid-column: 1 / -1;
+}
+
+.edit-field .media-field:not(.has-media) .media-add {
   padding: 1rem;
 }
 
-.photo-drop:hover,
-.photo-drop.is-dragging {
+.input-group .has-media .media-add,
+.edit-field .has-media .media-add {
+  aspect-ratio: 1;
+  padding: 0.5rem;
+}
+
+.has-media .media-add::before {
+  content: "+";
+  font-size: 1.6rem;
+  font-weight: 400;
+  line-height: 1;
+  color: var(--accent-color);
+}
+
+.has-media .media-add-hint {
+  display: none;
+}
+
+.media-add:hover,
+.media-field.is-dragging .media-add {
   border-color: var(--caramel);
   background-color: var(--surface-sunken);
 }
 
-.photo-input:focus-visible + .photo-drop {
+.media-input:focus-visible + .media-add {
   border-color: var(--caramel);
   box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
-.photo-input.input-error + .photo-drop {
+.media-input.input-error + .media-add {
   border-color: var(--danger);
   background-color: var(--danger-bg);
 }
 
-.photo-drop.is-busy {
+.media-field.is-busy .media-add {
   cursor: progress;
   opacity: 0.75;
 }
 
-.photo-drop-title {
+.media-add-title {
   font-size: 0.95rem;
   font-weight: 600;
 }
 
-.photo-drop-hint {
+.media-add-hint {
   font-size: 0.8rem;
   font-weight: 400;
   color: var(--text-muted);
 }
 
-.photo-drop[hidden],
-.photo-preview[hidden],
-.photo-camera-btn[hidden],
-.photo-actions .card-btn[hidden] {
+.media-add[hidden],
+.media-camera[hidden] {
   display: none;
 }
 
-.photo-camera-btn {
-  width: 100%;
-  margin-top: 0.5rem;
+.media-camera {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+
+.media-camera .card-btn {
+  flex: 1;
   padding: 0.75rem 0.9rem;
 }
 
-.photo-camera-btn:disabled {
+.media-camera .card-btn:disabled {
   cursor: progress;
   opacity: 0.6;
 }
 
-.photo-preview {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 0.75rem;
-}
-
-.photo-preview img {
-  display: block;
-  max-width: 100%;
-  max-height: 220px;
-  border: 1px solid var(--card-border);
-  border-radius: var(--radius-sm);
-  object-fit: cover;
-}
-
-.edit-field:has(.photo-field) {
+.edit-field:has(.media-field) {
   align-items: start;
 }
 
-.edit-field:has(.photo-field) > label {
+.edit-field:has(.media-field) > label {
   padding-top: 0.5rem;
 }
 
-.edit-field .photo-preview img {
-  max-height: 160px;
-}
-
-.photo-actions {
-  display: flex;
-  gap: 0.5rem;
-}
-
-.photo-field + .field-error {
+.media-field + .field-error {
   grid-column: 2;
 }
 
-/* Photo on the right of a saved brew card */
+/* Cover photo or video on the right of a saved brew card */
 .card-heading {
   flex: 1;
   min-width: 0;
@@ -1060,6 +1282,7 @@ textarea {
 }
 
 .card-photo {
+  position: relative;
   flex-shrink: 0;
   width: 160px;
   height: 160px;
@@ -1080,8 +1303,24 @@ textarea {
   transition: transform 0.3s ease;
 }
 
+.card-photo.no-preview img {
+  display: none;
+}
+
 .card-photo:hover img {
   transform: scale(1.05);
+}
+
+.media-count {
+  position: absolute;
+  right: 0.4rem;
+  bottom: 0.4rem;
+  padding: 0.15rem 0.55rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #fff;
+  background-color: rgba(20, 12, 8, 0.7);
+  border-radius: 999px;
 }
 
 .selecting .card-photo {
@@ -1112,7 +1351,8 @@ textarea {
   animation: pop-in 0.18s ease-out;
 }
 
-.photo-viewer img {
+.viewer-stage img,
+.viewer-stage video {
   display: block;
   max-width: min(92vw, 1100px);
   max-height: 90vh;
@@ -1120,13 +1360,26 @@ textarea {
   box-shadow: var(--shadow-lg);
 }
 
-.photo-viewer-close {
+.viewer-stage video {
+  background-color: #000;
+}
+
+.viewer-message {
+  margin: 0;
+  padding: 2.5rem 3.5rem;
+  color: var(--text-color);
+  background-color: var(--surface);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+}
+
+.photo-viewer-close,
+.viewer-nav {
   position: absolute;
-  top: 0.5rem;
-  right: 0.5rem;
-  width: 2.25rem;
-  height: 2.25rem;
-  font-size: 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
   line-height: 1;
   color: #fff;
   background-color: rgba(20, 12, 8, 0.65);
@@ -1135,13 +1388,59 @@ textarea {
   cursor: pointer;
 }
 
-.photo-viewer-close:hover {
+.photo-viewer-close {
+  top: 0.5rem;
+  right: 0.5rem;
+  width: 2.25rem;
+  height: 2.25rem;
+  font-size: 1.5rem;
+}
+
+.viewer-nav {
+  top: 50%;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding-bottom: 0.2rem;
+  font-size: 2rem;
+  transform: translateY(-50%);
+}
+
+.viewer-prev {
+  left: 0.5rem;
+}
+
+.viewer-next {
+  right: 0.5rem;
+}
+
+.photo-viewer-close:hover,
+.viewer-nav:hover {
   background-color: rgba(20, 12, 8, 0.85);
 }
 
-.photo-viewer-close:focus-visible {
+.photo-viewer-close:focus-visible,
+.viewer-nav:focus-visible {
   outline: none;
   box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.viewer-counter {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  margin: 0;
+  padding: 0.3rem 0.7rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  background-color: rgba(20, 12, 8, 0.65);
+  border-radius: 999px;
+}
+
+.viewer-nav[hidden],
+.viewer-counter[hidden] {
+  display: none;
 }
 
 /* -------------------- BULK SELECT -------------------- */
@@ -1381,7 +1680,7 @@ textarea {
   }
 
   .edit-field .field-error,
-  .photo-field + .field-error {
+  .media-field + .field-error {
     grid-column: 1;
   }
 }
