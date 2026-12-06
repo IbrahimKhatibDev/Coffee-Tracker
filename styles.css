@@ -2138,6 +2138,7 @@ a.library-btn {
 
 .gear-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   margin: 0 0 1rem;
   padding: 0;
@@ -2270,12 +2271,14 @@ a.library-btn {
   background-color: var(--danger);
 }
 
-.gear-add {
+.gear-add,
+.bean-rename {
   display: flex;
   gap: 0.5rem;
 }
 
-.gear-add input {
+.gear-add input,
+.bean-rename input {
   flex: 1;
   min-width: 0;
   padding: 0.55rem 0.9rem;
@@ -2286,10 +2289,55 @@ a.library-btn {
   border-radius: 999px;
 }
 
-.gear-add input:focus {
+.gear-add input:focus,
+.bean-rename input:focus {
   outline: none;
   border-color: var(--caramel);
   box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+/* Beans: a roastery card lists its beans */
+.bean-list {
+  margin: 0.75rem 0 0.9rem;
+  padding: 0;
+  list-style: none;
+}
+
+.bean-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.9rem;
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--card-border);
+}
+
+.bean-name {
+  flex: 1 1 8rem;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.bean-actions {
+  display: flex;
+  gap: 0.4rem;
+  margin-left: auto;
+}
+
+.bean-actions .card-btn {
+  min-width: 0;
+  padding: 0.4rem 0.8rem;
+}
+
+.bean-row .bean-rename,
+.gear-card-head .roastery-rename {
+  flex: 1;
+  min-width: 0;
+}
+
+.gear-card .bean-add {
+  margin: 0.6rem 0 0;
 }
 
 /* Editing one profile */

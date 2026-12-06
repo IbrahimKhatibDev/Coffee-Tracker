@@ -154,8 +154,10 @@ const updateFilterSummary = (shown) => {
 
 // globals
 let brewLog = [];
-// Grind scales and maintenance reminders for your machines and grinders (see gear.js)
+// Saved machines and grinders, with grind scales and reminders (see gear.js)
 let gearStore = gear.empty();
+// Saved roasteries and their beans (see beans.js)
+let beansStore = beans.empty();
 let editingCard = null;
 let selectMode = false;
 const selectedIds = new Set();
@@ -224,12 +226,64 @@ const persistBrewLog = (container = statusArea) => {
   return false;
 };
 
-// Save new gear profiles. The caller shows an error if this returns false.
-const persistGear = (next) => {
-  if (!writeStorage("gear", next)) return false;
-  gearStore = next;
-  document.dispatchEvent(new Event("gearchange"));
+// Save some of brews, gear profiles and saved beans together: all of them or,
+// if one can't be written, none. Pass only what changed. The caller shows an
+// error if this returns false.
+const commitSaved = ({ brews: nextBrews, gear: nextGear, beans: nextBeans }) => {
+  const writes = [];
+  if (nextBrews) writes.push(["brewLog", nextBrews, brewLog]);
+  if (nextGear) writes.push(["gear", nextGear, gearStore]);
+  if (nextBeans) writes.push(["beans", nextBeans, beansStore]);
+
+  const written = [];
+  for (const write of writes) {
+    if (!writeStorage(write[0], write[1])) {
+      written.forEach(([key, , previous]) => writeStorage(key, previous));
+      return false;
+    }
+    written.push(write);
+  }
+
+  if (nextBrews) brewLog = nextBrews;
+  if (nextGear) gearStore = nextGear;
+  if (nextBeans) beansStore = nextBeans;
+  // Maintenance reminders count brews, and the dropdowns offer the saved names
+  if (nextBrews) document.dispatchEvent(new Event("brewlogchange"));
+  if (nextGear) document.dispatchEvent(new Event("gearchange"));
+  if (nextBeans) document.dispatchEvent(new Event("beanschange"));
   return true;
+};
+
+const persistGear = (next) => commitSaved({ gear: next });
+const persistBeans = (next) => commitSaved({ beans: next });
+
+// Save the names a brew uses, so they are offered next time. `previous` is the
+// brew as it was before an edit: only the fields that changed are saved, so a
+// name you deleted isn't put back by editing an old brew that still uses it.
+const rememberNames = (brew, previous = null) => {
+  const changed = (field) => !previous || textKey(previous[field]) !== textKey(brew[field]);
+  let nextBeans = beansStore;
+  if (changed("roastery") || changed("bean")) {
+    nextBeans = beans.ensure(nextBeans, brew.roastery, brew.bean);
+  }
+  let nextGear = gearStore;
+  if (changed("machine")) nextGear = gear.ensure(nextGear, "machines", brew.machine);
+  if (changed("grinder")) nextGear = gear.ensure(nextGear, "grinders", brew.grinder);
+
+  const update = {};
+  if (nextBeans !== beansStore) update.beans = nextBeans;
+  if (nextGear !== gearStore) update.gear = nextGear;
+  // A name that can't be saved just isn't offered; the brew itself is already in
+  if (update.beans || update.gear) commitSaved(update);
+};
+
+// Keep the "fill in from your last brew" values in step with a rename. For a
+// bean, pass its roastery so only that roastery's bean is changed.
+const renameInLastUsed = (field, from, to, { roastery } = {}) => {
+  const saved = readStorage("lastUsed", null);
+  if (!saved || typeof saved !== "object" || textKey(saved[field]) !== textKey(from)) return;
+  if (roastery !== undefined && textKey(saved.roastery) !== textKey(roastery)) return;
+  writeStorage("lastUsed", { ...saved, [field]: to });
 };
 
 // -------------------- THEME --------------------
@@ -1377,48 +1431,40 @@ const brewTitle = (brew) => brew.bean || brew.roastery || "";
 const textKey = (value) =>
   String(value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 
-// The distinct values of one field across brews, most recently used first.
-// Spellings that differ only in case or spacing count as one.
-const distinctValues = (brews, pick) => {
-  const seen = new Set();
-  const values = [];
-  [...brews]
-    .sort((a, b) => b.id - a.id)
-    .forEach((brew) => {
-      const value = String(pick(brew) ?? "").trim();
-      const key = textKey(value);
-      if (value && !seen.has(key)) {
-        seen.add(key);
-        values.push(value);
-      }
-    });
-  return values;
+// Saved names with the ones you used most recently first, and those not used in
+// any brew yet after them, A to Z
+const recentFirst = (names, brews, pick) => {
+  const lastUsed = new Map();
+  brews.forEach((brew) => {
+    const key = textKey(pick(brew));
+    if (key && brew.id > (lastUsed.get(key) ?? 0)) lastUsed.set(key, brew.id);
+  });
+  const usedAt = (name) => lastUsed.get(textKey(name)) ?? 0;
+  return [...names].sort((a, b) => usedAt(b) - usedAt(a) || a.localeCompare(b));
 };
 
-// Suggestions for the roastery and bean dropdowns come from the saved brews
-const roasteryOptions = () => distinctValues(brewLog, (brew) => brew.roastery);
+// The dropdowns offer what you have saved on the Saved tab (and every brew you
+// log adds its names there)
+const roasteryOptions = () =>
+  recentFirst(beans.roasteryNames(beansStore), brewLog, (brew) => brew.roastery);
 
-// Beans from the roastery typed so far when it is one you have saved,
-// otherwise every bean
+// Beans from the roastery typed so far when it is one you have saved and has
+// beans, otherwise every saved bean
 const beanOptions = (roasteryText) => {
-  const key = textKey(roasteryText);
-  const fromRoastery = key
-    ? brewLog.filter((brew) => textKey(brew.roastery) === key)
-    : [];
-  const scoped = distinctValues(fromRoastery, (brew) => brew.bean);
-  return scoped.length > 0 ? scoped : distinctValues(brewLog, (brew) => brew.bean);
+  const names = beans.beanNames(beansStore, roasteryText);
+  const roastery = beans.findRoastery(beansStore, roasteryText);
+  const scoped = roastery !== null && roastery.beans.length > 0;
+  const brews = scoped ? brewLog.filter((brew) => textKey(brew.roastery) === textKey(roastery.name)) : brewLog;
+  return recentFirst(names, brews, (brew) => brew.bean);
 };
 
-// Machines and grinders: the ones used in saved brews, most recent first, then
-// any profile that hasn't been used yet
 const gearOptions = (kind) => {
   const field = kind === "grinders" ? "grinder" : "machine";
-  const names = distinctValues(brewLog, (brew) => brew[field]);
-  const seen = new Set(names.map(textKey));
-  gearStore[kind].forEach((profile) => {
-    if (!seen.has(textKey(profile.name))) names.push(profile.name);
-  });
-  return names;
+  return recentFirst(
+    gearStore[kind].map((profile) => profile.name),
+    brewLog,
+    (brew) => brew[field]
+  );
 };
 
 // The grinder's scale, as the options validateBrew takes; empty without one
@@ -1849,6 +1895,8 @@ const openEditor = (card, brew) => {
       deleteMedia(removed);
       forgetMediaUrls(removed);
       editMedia.clear();
+      // Only names you changed in this edit are saved
+      rememberNames(updatedBrew, brew);
       renderCoffeeCard();
     });
   });
@@ -2296,6 +2344,10 @@ document.addEventListener("gearchange", () => {
   grinderBox.refresh();
   updateGrindHint();
 });
+document.addEventListener("beanschange", () => {
+  roasteryBox.refresh();
+  beanBox.refresh();
+});
 
 // Wait for an added item to finish storing, retrying once if it failed
 const ensureStored = async (item) => {
@@ -2413,8 +2465,16 @@ const applyPreferences = (preferences) => {
       ? { ...preferences, roastery: preferences.brand }
       : preferences;
 
+  // Only fill in what is still saved, so a roastery, bean, machine or grinder you
+  // deleted isn't put back in the form
+  const stillSaved = {
+    roastery: (name) => beans.findRoastery(beansStore, name) !== null,
+    bean: (name) => name === "" || beans.hasBean(beansStore, remembered.roastery, name),
+    machine: (name) => gear.find(gearStore, "machines", name) !== null,
+    grinder: (name) => gear.find(gearStore, "grinders", name) !== null,
+  };
   ["roastery", "bean", "machine", "grinder"].forEach((key) => {
-    if (typeof remembered[key] === "string") {
+    if (typeof remembered[key] === "string" && stillSaved[key](remembered[key])) {
       formFields[key].value = remembered[key];
     }
   });
@@ -2505,6 +2565,8 @@ const saveCoffeeLog = async (event) => {
 
   // Now there is data worth protecting from the browser clearing it
   safety.requestPersistentStorage();
+  // Offer these names in the dropdowns next time
+  rememberNames(coffeeBrew);
 
   // last used fields for loading in
   const lastUsed = {
@@ -2575,10 +2637,13 @@ const collectBackupFiles = async () => {
 
   const manifest = {
     app: EXPORT_APP_NAME,
-    version: 5, // 4 split the old "brand" into roastery and bean; 5 added gear profiles
+    // 4 split the old "brand" into roastery and bean; 5 added gear profiles;
+    // 6 added the saved roasteries and beans
+    version: 6,
     exportedAt: new Date().toISOString(),
     brews,
     gear: gearStore,
+    beans: beansStore,
   };
   files.unshift({
     name: BACKUP_MANIFEST,
@@ -2943,6 +3008,7 @@ const importBrews = async (file) => {
 
   let entries;
   let incomingGear = gear.empty();
+  let incomingBeans = beans.empty();
   let files = new Map();
   try {
     let data;
@@ -2958,8 +3024,11 @@ const importBrews = async (file) => {
     }
     entries = Array.isArray(data) ? data : data?.brews;
     if (!Array.isArray(entries)) throw new Error("No brews array");
-    // Backups from before gear profiles simply don't have any
-    if (!Array.isArray(data)) incomingGear = gear.normalize(data.gear);
+    // Backups from before the saved lists simply don't have them
+    if (!Array.isArray(data)) {
+      incomingGear = gear.normalize(data.gear);
+      incomingBeans = beans.normalize(data.beans);
+    }
   } catch {
     setStatus(libraryStatus, "error", "That file isn't a valid brew export.");
     return;
@@ -2981,13 +3050,19 @@ const importBrews = async (file) => {
     }
   });
 
-  // Profiles you don't have yet; the ones you do have are never overwritten
+  // Saved items you don't have yet; the ones you do have are never changed
   const gearMerge = gear.merge(gearStore, incomingGear);
-  const gearText = `${gearMerge.added} gear profile${gearMerge.added === 1 ? "" : "s"}`;
+  const beansMerge = beans.merge(beansStore, incomingBeans);
+  const savedAdded = gearMerge.added + beansMerge.added;
+  const savedText = `${savedAdded} saved item${savedAdded === 1 ? "" : "s"}`;
+  const savedUpdate = (nextGear, nextBeans) => ({
+    ...(nextGear !== gearStore && { gear: nextGear }),
+    ...(nextBeans !== beansStore && { beans: nextBeans }),
+  });
 
-  if (added.length === 0 && gearMerge.added > 0) {
-    if (persistGear(gearMerge.store)) {
-      let message = `Imported ${gearText}. No new brews.`;
+  if (added.length === 0 && savedAdded > 0) {
+    if (commitSaved(savedUpdate(gearMerge.store, beansMerge.store))) {
+      let message = `Imported ${savedText}. No new brews.`;
       if (invalid > 0) message += ` Skipped ${invalid} that ${invalid === 1 ? "wasn't" : "weren't"} valid.`;
       setStatus(libraryStatus, "success", message);
     } else {
@@ -3034,14 +3109,22 @@ const importBrews = async (file) => {
   }
 
   if (everythingBackedUp) markBackedUp(Date.now());
-  // The brews are in; the profiles that came with them are a bonus
-  const gearSaved = gearMerge.added === 0 || persistGear(gearMerge.store);
+  // The brews are in. Their names go on your saved lists along with whatever
+  // lists came in the backup; that part is a bonus if storage runs short.
+  let nextGear = gearMerge.store;
+  let nextBeans = beansMerge.store;
+  added.forEach((brew) => {
+    nextBeans = beans.ensure(nextBeans, brew.roastery, brew.bean);
+    nextGear = gear.ensure(gear.ensure(nextGear, "machines", brew.machine), "grinders", brew.grinder);
+  });
+  const update = savedUpdate(nextGear, nextBeans);
+  const listsSaved = Object.keys(update).length === 0 || commitSaved(update);
   renderCoffeeCard();
   let message = `Imported ${added.length} brew${added.length === 1 ? "" : "s"}`;
   if (stored.length > 0) message += ` with ${formatMediaCount(stored)}`;
-  if (gearMerge.added > 0 && gearSaved) message += ` and ${gearText}`;
+  if (savedAdded > 0 && listsSaved) message += ` and ${savedText}`;
   message += ".";
-  if (!gearSaved) message += " The gear profiles couldn't be saved.";
+  if (!listsSaved) message += " Your saved lists couldn't be updated.";
   if (invalid > 0) {
     message += ` Skipped ${invalid} that ${invalid === 1 ? "wasn't" : "weren't"} valid.`;
   }
@@ -3085,6 +3168,7 @@ importFile.addEventListener("change", async () => {
 const loadSavedBrewsFromLocalStorage = () => {
   const stored = readStorage("brewLog", []);
   gearStore = gear.normalize(readStorage("gear", null));
+  beansStore = beans.normalize(readStorage("beans", null));
 
   brewLog = (Array.isArray(stored) ? stored : [])
     .filter(
@@ -3107,6 +3191,16 @@ const loadSavedBrewsFromLocalStorage = () => {
           ? [{ key: brew.id, type: "photo" }]
           : [],
     }));
+
+  // The first time the saved lists exist, fill them from the brews you already
+  // have so nothing vanishes from your dropdowns. After that they are yours to
+  // edit, and a name you delete stays deleted.
+  if (!beansStore.seeded) {
+    beansStore = beans.fromBrews(brewLog);
+    gearStore = gear.fromBrews(gearStore, brewLog);
+    writeStorage("beans", beansStore);
+    writeStorage("gear", gearStore);
+  }
 
   setFiltersOpen(readStorage("filtersOpen", true) !== false, { animate: false });
 

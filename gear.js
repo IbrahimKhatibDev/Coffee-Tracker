@@ -10,9 +10,12 @@
 //   task:    { id, label, every, unit, doneAt, snoozedAt }
 //                                              unit: shots | days | weeks | months
 //
-// Brews point at a profile by name (ignoring case and extra spaces), exactly as
-// they do for roastery and bean, so no brew data has to change. Every function
-// returns new data rather than changing what it is given.
+// A profile is also how a machine or grinder is saved: the list of profiles is
+// the list of names offered in the dropdowns, whether or not it has a scale or
+// reminders. Brews point at a profile by name (ignoring case and extra spaces),
+// so renaming one means rewriting its brews too: see renameInBrews. Every
+// function returns new data rather than changing what it is given, and the same
+// object back when nothing changed.
 
 const gear = (() => {
   const KINDS = ["grinders", "machines"];
@@ -21,12 +24,13 @@ const gear = (() => {
   const SCALE_LIMIT = 100; // the same limit the grind size field has always had
   const MAX_NAME = 60;
   const MAX_LABEL = 40;
-  const MAX_PROFILES = 50;
+  const MAX_PROFILES = 200; // also the saved list of names, so room for a lot
   const MAX_TASKS = 10;
   const MAX_EVERY = 999;
   const DAY_MS = 24 * 60 * 60 * 1000;
 
   const keyOf = (name) => String(name ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+  const cleanName = (name) => String(name ?? "").trim().replace(/\s+/g, " ").slice(0, MAX_NAME);
   const brewField = (kind) => (kind === "grinders" ? "grinder" : "machine");
 
   // 0.1 + 0.2 should read as 0.3
@@ -79,7 +83,7 @@ const gear = (() => {
     const profiles = [];
     for (const item of Array.isArray(raw) ? raw : []) {
       if (!item || typeof item !== "object" || typeof item.name !== "string") continue;
-      const name = item.name.trim().replace(/\s+/g, " ").slice(0, MAX_NAME);
+      const name = cleanName(item.name);
       const key = keyOf(name);
       if (!name || seen.has(key) || profiles.length >= MAX_PROFILES) continue;
       seen.add(key);
@@ -285,6 +289,58 @@ const gear = (() => {
     return { store: next, added };
   };
 
+  // Save a machine or grinder by name if it isn't saved yet
+  const ensure = (store, kind, name) => {
+    const clean = cleanName(name);
+    if (!clean || find(store, kind, clean) || store[kind].length >= MAX_PROFILES) return store;
+    return { ...store, [kind]: [...store[kind], { name: clean, scale: null, tasks: [] }] };
+  };
+
+  // Save every machine and grinder the brews use, newest first
+  const fromBrews = (store, brews) => {
+    let next = store;
+    [...brews]
+      .sort((a, b) => b.id - a.id)
+      .forEach((brew) => {
+        next = ensure(ensure(next, "machines", brew.machine), "grinders", brew.grinder);
+      });
+    return next;
+  };
+
+  // { store, merged }. Renaming to a name you already have merges the two: the
+  // existing one keeps its own scale and reminders and the other is dropped.
+  const rename = (store, kind, from, to) => {
+    const source = find(store, kind, from);
+    const name = cleanName(to);
+    if (!source || !name) return { store, merged: false };
+
+    const target = keyOf(name) !== keyOf(source.name) ? find(store, kind, name) : null;
+    if (target) {
+      return { store: { ...store, [kind]: store[kind].filter((item) => item !== source) }, merged: true };
+    }
+    return {
+      store: { ...store, [kind]: store[kind].map((item) => (item === source ? { ...item, name } : item)) },
+      merged: false,
+    };
+  };
+
+  // -------------------- BREWS THAT USE IT --------------------
+
+  const countBrews = (brews, kind, name) =>
+    brews.filter((brew) => keyOf(brew[brewField(kind)]) === keyOf(name)).length;
+
+  // { brews, count }: the brews with the name changed, and how many changed
+  const renameInBrews = (brews, kind, from, to) => {
+    const field = brewField(kind);
+    let count = 0;
+    const next = brews.map((brew) => {
+      if (keyOf(brew[field]) !== keyOf(from)) return brew;
+      count++;
+      return { ...brew, [field]: cleanName(to) };
+    });
+    return { brews: count > 0 ? next : brews, count };
+  };
+
   // -------------------- CHECKING WHAT YOU TYPED --------------------
 
   const toNumber = (text) => {
@@ -366,6 +422,7 @@ const gear = (() => {
     MAX_LABEL,
     MAX_TASKS,
     keyOf,
+    cleanName,
     empty,
     normalize,
     find,
@@ -380,6 +437,11 @@ const gear = (() => {
     markDone,
     snoozeDue,
     nextTask,
+    ensure,
+    fromBrews,
+    rename,
+    countBrews,
+    renameInBrews,
     saveProfile,
     removeProfile,
     merge,

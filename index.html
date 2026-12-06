@@ -33,13 +33,15 @@
     <!-- Screen wake lock, persistent storage, and the offline service worker with its update toast -->
     <script src="safety.js" defer></script>
     <script src="combobox.js" defer></script>
+    <script src="beans.js" defer></script>
     <script src="gear.js" defer></script>
     <script src="csv.js" defer></script>
     <script src="share-card.js" defer></script>
     <script src="compare.js" defer></script>
     <script src="zip.js" defer></script>
     <script src="app.js" defer></script>
-    <script src="gear-page.js" defer></script>
+    <script src="saved-beans.js" defer></script>
+    <script src="saved-page.js" defer></script>
     <script src="insights.js" defer></script>
 </head>
 
@@ -52,7 +54,7 @@
     <nav class="view-tabs" aria-label="Views">
         <a class="view-tab" href="#log" data-view="log" aria-current="page">Log</a>
         <a class="view-tab" href="#insights" data-view="insights">Insights</a>
-        <a class="view-tab" href="#gear" data-view="gear">Gear</a>
+        <a class="view-tab" href="#saved" data-view="saved">Saved</a>
     </nav>
 
     <main id="logView" class="container">
@@ -68,7 +70,7 @@
                 <p id="gearBannerMessage" class="backup-message"></p>
                 <div class="backup-actions">
                     <button type="button" id="gearBannerDone" class="library-btn">Done</button>
-                    <a href="#gear" id="gearBannerView" class="library-btn" hidden>View</a>
+                    <a href="#saved" id="gearBannerView" class="library-btn" hidden>View</a>
                     <button type="button" id="gearBannerLater" class="library-btn">Later</button>
                 </div>
             </div>
@@ -336,15 +338,15 @@
         </section>
     </main>
 
-    <main id="gearView" class="container" hidden>
-        <section class="section panel" aria-labelledby="gearTitle">
+    <main id="savedView" class="container" hidden>
+        <section class="section panel" aria-labelledby="savedTitle">
             <div class="section-heading">
-                <h2 id="gearTitle">Gear</h2>
-                <p class="section-subtitle">Grind scales and maintenance reminders for your machines and grinders.</p>
+                <h2 id="savedTitle">Saved</h2>
+                <p class="section-subtitle">Beans, grinders and machines you use. Add them here and they show up in your dropdowns.</p>
             </div>
 
-            <div id="gearStatus" class="status-area" role="status" aria-live="polite"></div>
-            <div id="gearContent"></div>
+            <div id="savedStatus" class="status-area" role="status" aria-live="polite"></div>
+            <div id="savedContent"></div>
         </section>
     </main>
 

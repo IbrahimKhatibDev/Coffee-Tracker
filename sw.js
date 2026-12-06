@@ -15,7 +15,7 @@
 // triggers the "New version available" toast for people who have the app open.
 // Bumping it also makes every device drop its old cache.
 
-const CACHE_VERSION = "v6";
+const CACHE_VERSION = "v7";
 const SHELL_CACHE = `espresso-shell-${CACHE_VERSION}`;
 const FONT_CACHE = `espresso-fonts-${CACHE_VERSION}`;
 
@@ -27,8 +27,10 @@ const SHELL = [
   "safety.js",
   "insights.js",
   "combobox.js",
+  "beans.js",
   "gear.js",
-  "gear-page.js",
+  "saved-beans.js",
+  "saved-page.js",
   "csv.js",
   "share-card.js",
   "compare.js",
