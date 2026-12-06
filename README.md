@@ -56,6 +56,11 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
   - Sanity checks on dose, yield, ratio, and extraction time
   - Clear success and error status messages
 
+- **Install to Home Screen**
+  - Add it to your phone or desktop and it opens like a native app, with its own coffee-cup icon and no browser bar
+  - Works offline once installed
+  - On iPhone, the home-screen app keeps its data separate from Safari. To bring existing brews across, export a `.zip` from Safari and import it in the installed app
+
 - **Coffee-Themed Design**
   - Warm coffee palette with roast-coloured brew cards
   - Dark mode with a persistent preference
@@ -78,12 +83,15 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
 ## Project Structure
 
 ```
-├── index.html   # Main HTML structure
-├── styles.css   # Theme, layout, and component styles
-├── app.js       # App logic and event handling
-├── zip.js       # Reads and writes .zip backups
-├── favicon.svg  # Browser tab icon
-└── README.md    # Project documentation
+├── index.html            # Main HTML structure
+├── styles.css            # Theme, layout, and component styles
+├── app.js                # App logic and event handling
+├── zip.js                # Reads and writes .zip backups
+├── manifest.webmanifest  # Install metadata (name, colours, icons)
+├── sw.js                 # Service worker for offline use
+├── favicon.svg           # Browser tab icon
+├── icons/                # Home-screen icons (PNG renders of favicon.svg)
+└── README.md             # Project documentation
 ```
 
 ---

@@ -218,6 +218,10 @@ const syncThemeToggle = () => {
     "aria-label",
     isDark ? "Switch to light mode" : "Switch to dark mode"
   );
+  // Keep the browser / installed-app status bar matched to the navbar colour
+  document
+    .querySelector('meta[name="theme-color"]')
+    ?.setAttribute("content", isDark ? "#0e0906" : "#2f1d14");
 };
 
 syncThemeToggle();
