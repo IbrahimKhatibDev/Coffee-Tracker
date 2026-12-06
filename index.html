@@ -30,14 +30,8 @@
             }
         } catch (e) { }
     </script>
-    <!-- Offline support for the installed app (needs https or localhost) -->
-    <script>
-        if ("serviceWorker" in navigator) {
-            window.addEventListener("load", () => {
-                navigator.serviceWorker.register("sw.js").catch(() => { });
-            });
-        }
-    </script>
+    <!-- Screen wake lock, persistent storage, and the offline service worker with its update toast -->
+    <script src="safety.js" defer></script>
     <script src="zip.js" defer></script>
     <script src="app.js" defer></script>
 </head>
@@ -175,6 +169,13 @@
                 </div>
             </div>
             <div id="libraryStatus" class="status-area" role="status" aria-live="polite"></div>
+            <div id="backupBanner" class="backup-banner" role="status" hidden>
+                <p id="backupMessage" class="backup-message"></p>
+                <div class="backup-actions">
+                    <button type="button" id="backupNow" class="library-btn">Back up now</button>
+                    <button type="button" id="backupLater" class="library-btn">Later</button>
+                </div>
+            </div>
             <div class="search-bar">
                 <label for="searchBrews" class="visually-hidden">Search brews</label>
                 <input type="search" id="searchBrews" placeholder="Search by bean, gear or notes" autocomplete="off"
@@ -262,6 +263,11 @@
                 <button id="confirmYes" class="confirm-btn confirm-yes" type="button">Yes</button>
             </div>
         </div>
+    </div>
+    <div id="updateToast" class="update-toast" role="status" hidden>
+        <span class="update-text">New version available</span>
+        <button id="updateRefresh" class="update-btn" type="button">Refresh</button>
+        <button id="updateDismiss" class="update-dismiss" type="button" aria-label="Dismiss">&times;</button>
     </div>
 </body>
 

@@ -351,6 +351,98 @@ textarea {
   border-color: var(--card-border);
 }
 
+/* -------------------- BACKUP REMINDER & UPDATE TOAST -------------------- */
+.backup-banner,
+.backup-ready {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+}
+
+.backup-banner {
+  margin: 0 0 1.25rem;
+  padding: 0.75rem 1rem;
+  background-color: var(--surface-sunken);
+  border: 1px solid var(--caramel);
+  border-radius: var(--radius-sm);
+}
+
+.backup-banner[hidden],
+.update-toast[hidden] {
+  display: none;
+}
+
+.backup-message {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: var(--text-color);
+}
+
+.backup-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.backup-banner .library-btn:hover,
+.backup-ready .library-btn:hover {
+  background-color: var(--surface);
+}
+
+.update-toast {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  z-index: 9000;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  margin: 0 auto;
+  padding: 0.55rem 0.6rem 0.55rem 1.1rem;
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: var(--on-espresso);
+  background: linear-gradient(135deg, var(--espresso), var(--espresso-2));
+  border: 1px solid var(--caramel);
+  border-radius: 999px;
+  box-shadow: var(--shadow-lg);
+}
+
+.update-btn {
+  padding: 0.35rem 0.9rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--espresso);
+  background-color: var(--caramel);
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.update-btn:hover {
+  filter: brightness(1.08);
+}
+
+.update-dismiss {
+  padding: 0.1rem 0.45rem;
+  font-size: 1.3rem;
+  line-height: 1;
+  color: var(--on-espresso);
+  background: none;
+  border: none;
+  opacity: 0.7;
+  cursor: pointer;
+}
+
+.update-dismiss:hover {
+  opacity: 1;
+}
+
 /* -------------------- TIMER & RATIO -------------------- */
 .timer {
   display: flex;

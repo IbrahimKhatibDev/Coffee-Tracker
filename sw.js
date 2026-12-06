@@ -8,10 +8,14 @@
 //
 // Brew data lives in Local Storage / IndexedDB and never goes through here.
 //
-// Keep SHELL in sync with the files the page loads. Bump CACHE_VERSION if you
-// ever need to force every device to drop its old cache.
+// Keep SHELL in sync with the files the page loads.
+//
+// Bump CACHE_VERSION on every deploy that changes an app file. Browsers only
+// notice a new service worker when this file's bytes change, and that is what
+// triggers the "New version available" toast for people who have the app open.
+// Bumping it also makes every device drop its old cache.
 
-const CACHE_VERSION = "v1";
+const CACHE_VERSION = "v2";
 const SHELL_CACHE = `espresso-shell-${CACHE_VERSION}`;
 const FONT_CACHE = `espresso-fonts-${CACHE_VERSION}`;
 
@@ -20,6 +24,7 @@ const SHELL = [
   "index.html",
   "styles.css",
   "app.js",
+  "safety.js",
   "zip.js",
   "favicon.svg",
   "manifest.webmanifest",
@@ -35,7 +40,11 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(SHELL_CACHE)
-      .then((cache) => cache.addAll(SHELL))
+      // "reload" skips the browser's HTTP cache, so a new version never
+      // precaches old copies of its own files
+      .then((cache) =>
+        cache.addAll(SHELL.map((path) => new Request(path, { cache: "reload" })))
+      )
       .then(() => self.skipWaiting())
   );
 });
@@ -62,7 +71,9 @@ const isCacheable = (response) =>
 const networkFirst = async (request) => {
   const cache = await caches.open(SHELL_CACHE);
   try {
-    const response = await fetch(request);
+    // "no-cache" always revalidates with the server (a cheap 304 when nothing
+    // changed), so hosts that set max-age can't serve a stale version
+    const response = await fetch(request, { cache: "no-cache" });
     if (isCacheable(response)) cache.put(request, response.clone());
     return response;
   } catch (error) {

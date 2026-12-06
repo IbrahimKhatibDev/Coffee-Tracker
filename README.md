@@ -22,6 +22,7 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
   - Start/stop timer
   - Manual time entry (e.g. `00:28.50`) with validation
   - Clear/reset timer
+  - Keeps the screen awake while it runs (where the browser supports it)
 
 - **Photos & Videos**
   - Add several at once; photos are resized and compressed in the browser before saving
@@ -50,6 +51,8 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
 - **Export / Import**
   - Export all brews to a dated `.zip` backup holding `brews.json` and a `media/` folder of photos and videos
   - Import a `.zip` backup, or a `.json` backup from an older version; invalid entries and duplicates are skipped
+  - On phones and tablets, Export opens the share sheet so you can save the backup to Files, Drive and more
+  - A reminder appears once 10 brews aren't in a backup yet; **Later** snoozes it for 5 more brews
 
 - **Validation & Messaging**
   - Field-level error messages with accessible markup
@@ -59,6 +62,8 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
 - **Install to Home Screen**
   - Add it to your phone or desktop and it opens like a native app, with its own coffee-cup icon and no browser bar
   - Works offline once installed
+  - Asks the browser not to clear your brews and photos when storage runs low
+  - Shows a "New version available" bar with a Refresh button when an update is ready
   - On iPhone, the home-screen app keeps its data separate from Safari. To bring existing brews across, export a `.zip` from Safari and import it in the installed app
 
 - **Coffee-Themed Design**
@@ -86,6 +91,7 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
 ├── index.html            # Main HTML structure
 ├── styles.css            # Theme, layout, and component styles
 ├── app.js                # App logic and event handling
+├── safety.js             # Screen wake lock, persistent storage, service worker and update bar
 ├── zip.js                # Reads and writes .zip backups
 ├── manifest.webmanifest  # Install metadata (name, colours, icons)
 ├── sw.js                 # Service worker for offline use
@@ -107,6 +113,12 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
 2. **Open in Browser**
    - Open `index.html` in your preferred browser. No build process is required.
    - Or serve it locally, e.g. `python3 -m http.server`, and visit `http://localhost:8000`.
+
+---
+
+## Deploying Changes
+
+Bump `CACHE_VERSION` in `sw.js` whenever you deploy a change to an app file. Browsers only notice a new service worker when that file changes, and it is what triggers the "New version available" bar for people who have the app open. If you add a file the page loads, add it to the `SHELL` list in the same file so it works offline.
 
 ---
 

@@ -391,6 +391,7 @@ const startTimer = () => {
   }, 10);
   timerState.isRunning = true;
   setStartStopLabel(true);
+  safety.keepScreenAwake();
 };
 
 const stopTimer = () => {
@@ -398,6 +399,7 @@ const stopTimer = () => {
   extractionTimeDisplay.readOnly = false;
   timerState.isRunning = false;
   setStartStopLabel(false);
+  safety.allowScreenSleep();
 };
 
 const resetTimer = () => {
@@ -1748,6 +1750,7 @@ const renderCoffeeCard = () => {
 
   const visibleBrews = getVisibleBrews();
   updateFilterSummary(visibleBrews.length);
+  updateBackupBanner();
 
   // Only brews on screen can stay selected, so hidden ones are never deleted
   const visibleIds = new Set(visibleBrews.map((brew) => brew.id));
@@ -2307,6 +2310,9 @@ const saveCoffeeLog = async (event) => {
     return;
   }
 
+  // Now there is data worth protecting from the browser clearing it
+  safety.requestPersistentStorage();
+
   // last used fields for loading in
   const lastUsed = {
     brand: coffeeBrew.brand,
@@ -2398,6 +2404,112 @@ const downloadBlob = (blob, filename) => {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 };
 
+// Phones and tablets hand the zip to the share sheet (Save to Files, Drive, ...);
+// everything else downloads it. Resolves "done", "cancelled" or "needs-tap".
+const deliverBackup = async (zip, filename, { retry = false } = {}) => {
+  const file = new File([zip], filename, { type: "application/zip" });
+  const canShare =
+    isMobileDevice &&
+    typeof navigator.share === "function" &&
+    typeof navigator.canShare === "function" &&
+    navigator.canShare({ files: [file] });
+
+  if (!canShare) {
+    downloadBlob(zip, filename);
+    return "done";
+  }
+
+  try {
+    await navigator.share({ files: [file], title: "Espresso++ backup" });
+    return "done";
+  } catch (error) {
+    if (error?.name === "AbortError") return "cancelled";
+    // Browsers want a fresh tap when building the zip took a while
+    if (error?.name === "NotAllowedError" && !retry) return "needs-tap";
+    downloadBlob(zip, filename);
+    return "done";
+  }
+};
+
+// -------------------- BACKUP REMINDER --------------------
+
+const backupBanner = document.getElementById("backupBanner");
+const backupMessage = document.getElementById("backupMessage");
+const backupNowButton = document.getElementById("backupNow");
+const backupLaterButton = document.getElementById("backupLater");
+
+const BACKUP_REMIND_AFTER = 10; // unbacked brews before the first nudge
+const BACKUP_SNOOZE_BREWS = 5; // more brews before "Later" nudges again
+
+// A brew's id is when it was created, so anything newer than the last export
+// is not in any backup yet
+const readBackupState = () => {
+  const saved = readStorage("backup", null);
+  return {
+    lastExportAt: Number.isFinite(saved?.lastExportAt) ? saved.lastExportAt : 0,
+    remindAt:
+      Number.isFinite(saved?.remindAt) && saved.remindAt > 0
+        ? saved.remindAt
+        : BACKUP_REMIND_AFTER,
+  };
+};
+
+const countUnbackedBrews = () => {
+  const { lastExportAt } = readBackupState();
+  return brewLog.filter((brew) => brew.id > lastExportAt).length;
+};
+
+const markBackedUp = (at) => {
+  writeStorage("backup", { lastExportAt: at, remindAt: BACKUP_REMIND_AFTER });
+};
+
+const updateBackupBanner = () => {
+  const unbacked = countUnbackedBrews();
+  const show = unbacked > 0 && unbacked >= readBackupState().remindAt;
+  backupBanner.hidden = !show;
+  if (show) {
+    backupMessage.textContent = `${unbacked} brews aren't backed up yet.`;
+  }
+};
+
+const finishBackup = (brews, startedAt) => {
+  // Brews saved while the zip was being built stay "not backed up"
+  markBackedUp(startedAt);
+  updateBackupBanner();
+
+  const media = brews.flatMap((brew) => brew.media);
+  let message = `Exported ${brews.length} brew${brews.length === 1 ? "" : "s"}`;
+  if (media.length > 0) message += ` with ${formatMediaCount(media)}`;
+  setStatus(libraryStatus, "success", `${message}.`);
+};
+
+// The share sheet needs a tap of its own when the zip took a while to build
+const offerBackupSave = (zip, filename, brews, startedAt) => {
+  clearStatus(libraryStatus);
+
+  const note = document.createElement("div");
+  note.className = "status status-info backup-ready";
+  const text = document.createElement("span");
+  text.textContent = "Your backup is ready.";
+  const save = document.createElement("button");
+  save.type = "button";
+  save.className = "library-btn";
+  save.textContent = "Save backup";
+
+  save.addEventListener("click", async () => {
+    save.disabled = true;
+    const outcome = await deliverBackup(zip, filename, { retry: true });
+    if (outcome === "cancelled") {
+      save.disabled = false;
+      return;
+    }
+    finishBackup(brews, startedAt);
+  });
+
+  note.append(text, save);
+  libraryStatus.appendChild(note);
+};
+
 const exportBrews = async () => {
   if (brewLog.length === 0) {
     setStatus(libraryStatus, "error", "No brews to export yet.");
@@ -2405,20 +2517,27 @@ const exportBrews = async () => {
   }
 
   exportButton.disabled = true;
+  backupNowButton.disabled = true;
+  const startedAt = Date.now();
   setStatus(libraryStatus, "info", "Preparing your backup…");
   try {
     const { files, brews } = await collectBackupFiles();
     const zip = await createZip(files);
-    downloadBlob(zip, `espresso-brews-${new Date().toISOString().slice(0, 10)}.zip`);
+    const filename = `espresso-brews-${new Date().toISOString().slice(0, 10)}.zip`;
 
-    const media = brews.flatMap((brew) => brew.media);
-    let message = `Exported ${brews.length} brew${brews.length === 1 ? "" : "s"}`;
-    if (media.length > 0) message += ` with ${formatMediaCount(media)}`;
-    setStatus(libraryStatus, "success", `${message}.`);
+    const outcome = await deliverBackup(zip, filename);
+    if (outcome === "cancelled") {
+      clearStatus(libraryStatus);
+    } else if (outcome === "needs-tap") {
+      offerBackupSave(zip, filename, brews, startedAt);
+    } else {
+      finishBackup(brews, startedAt);
+    }
   } catch {
     setStatus(libraryStatus, "error", "Couldn't create the backup. It may be too large.");
   } finally {
     exportButton.disabled = false;
+    backupNowButton.disabled = false;
   }
 };
 
@@ -2566,6 +2685,10 @@ const importBrews = async (file) => {
   }
   importButton.disabled = false;
 
+  // Restoring a backup shouldn't trigger "not backed up" for brews that came
+  // from one. If everything was backed up before, it still is afterwards.
+  const everythingBackedUp = countUnbackedBrews() === 0;
+
   const previous = brewLog;
   brewLog = [...brewLog, ...added].sort((a, b) => b.id - a.id);
   if (!persistBrewLog(libraryStatus)) {
@@ -2574,6 +2697,7 @@ const importBrews = async (file) => {
     return;
   }
 
+  if (everythingBackedUp) markBackedUp(Date.now());
   renderCoffeeCard();
   let message = `Imported ${added.length} brew${added.length === 1 ? "" : "s"}`;
   if (stored.length > 0) message += ` with ${formatMediaCount(stored)}`;
@@ -2585,6 +2709,15 @@ const importBrews = async (file) => {
 };
 
 exportButton.addEventListener("click", exportBrews);
+backupNowButton.addEventListener("click", exportBrews);
+backupLaterButton.addEventListener("click", () => {
+  const { lastExportAt } = readBackupState();
+  writeStorage("backup", {
+    lastExportAt,
+    remindAt: countUnbackedBrews() + BACKUP_SNOOZE_BREWS,
+  });
+  updateBackupBanner();
+});
 importButton.addEventListener("click", () => importFile.click());
 importFile.addEventListener("change", async () => {
   const [file] = importFile.files;
