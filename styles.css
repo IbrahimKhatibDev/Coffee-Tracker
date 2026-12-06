@@ -2117,6 +2117,252 @@ h2[tabindex="-1"]:focus {
   }
 }
 
+/* -------------------- GEAR -------------------- */
+/* The maintenance banner reuses the backup banner; its "View" link is a button look-alike */
+a.library-btn {
+  display: inline-block;
+  text-decoration: none;
+}
+
+.gear-group {
+  margin-top: 2rem;
+}
+
+.gear-group > h3 {
+  margin: 0 0 0.9rem;
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+  font-weight: 600;
+  color: var(--accent-color);
+}
+
+.gear-list {
+  display: grid;
+  gap: 1rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.gear-card {
+  padding: 1.1rem 1.25rem 1rem;
+  background-color: var(--surface);
+  border: 1px solid var(--card-border);
+  border-left: 6px solid var(--caramel);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.gear-card.has-due {
+  border-left-color: var(--danger);
+}
+
+.gear-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+
+.gear-name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.gear-meta,
+.gear-scale,
+.gear-task-rule {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.gear-scale {
+  margin: 0.35rem 0 0;
+}
+
+.gear-scale.none,
+.gear-none {
+  font-style: italic;
+}
+
+.gear-none {
+  margin: 0.6rem 0 0;
+  color: var(--text-muted);
+}
+
+.gear-tasks {
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gear-task {
+  padding: 0.7rem 0 0.8rem;
+  border-top: 1px solid var(--card-border);
+}
+
+.gear-task-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.6rem;
+}
+
+.gear-task-label {
+  font-weight: 600;
+}
+
+.gear-task-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 1rem;
+  margin-top: 0.3rem;
+}
+
+.gear-task-text {
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+
+.gear-due-badge {
+  display: inline-block;
+  padding: 0.05rem 0.5rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--on-status);
+  background-color: var(--danger);
+  border-radius: 999px;
+}
+
+.gear-task.is-due .gear-task-text {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.gear-done {
+  padding: 0.3rem 0.85rem;
+}
+
+.gear-progress {
+  height: 6px;
+  margin-top: 0.55rem;
+  overflow: hidden;
+  background-color: var(--surface-sunken);
+  border-radius: 999px;
+}
+
+.gear-progress > span {
+  display: block;
+  height: 100%;
+  background-color: var(--caramel);
+  border-radius: inherit;
+}
+
+.gear-task.is-due .gear-progress > span {
+  background-color: var(--danger);
+}
+
+.gear-add {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.gear-add input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.55rem 0.9rem;
+  font-size: 0.95rem;
+  color: var(--text-color);
+  background-color: var(--input-bg);
+  border: 1px solid var(--input-border);
+  border-radius: 999px;
+}
+
+.gear-add input:focus {
+  outline: none;
+  border-color: var(--caramel);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+/* Editing one profile */
+.gear-form {
+  margin-top: 0.75rem;
+}
+
+.gear-fieldset {
+  min-width: 0;
+  margin: 0 0 1.25rem;
+  padding: 0.9rem 0 0;
+  border: none;
+  border-top: 1px solid var(--card-border);
+}
+
+.gear-fieldset legend {
+  padding: 0 0.5rem 0 0;
+  font-weight: 600;
+  color: var(--accent-color);
+}
+
+.gear-fieldset > .field-hint {
+  margin: 0 0 0.9rem;
+}
+
+.gear-scale-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0 0.9rem;
+}
+
+.gear-task-rows {
+  margin-bottom: 0.6rem;
+}
+
+.gear-task-edit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5.5rem 7.5rem auto;
+  align-items: start;
+  gap: 0 0.75rem;
+}
+
+/* Lines the button up with the boxes beside it, which sit below their labels */
+.gear-remove-task {
+  margin-top: 2.1rem;
+}
+
+@media (max-width: 620px) {
+  .gear-scale-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .gear-task-edit {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    padding-bottom: 0.5rem;
+    margin-bottom: 0.75rem;
+    border-bottom: 1px dashed var(--card-border);
+  }
+
+  .gear-task-edit .input-group:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .gear-remove-task {
+    grid-column: 1 / -1;
+    margin-top: 0;
+  }
+
+  .gear-card {
+    padding: 1rem 1rem 0.9rem;
+  }
+}
+
 /* -------------------- COMPARE TWO BREWS -------------------- */
 .compare-dialog {
   width: min(96vw, 780px);

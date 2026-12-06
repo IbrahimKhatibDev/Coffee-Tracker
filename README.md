@@ -66,6 +66,14 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
   - **Average ratio per bean** and **best settings per bean**: the average dose, yield, ratio, time and grind of your 4 to 5 star shots, kept separate for each grinder since grind numbers aren't comparable across grinders
   - Charts are drawn in the browser with no libraries, and follow light and dark mode
 
+- **Gear Profiles & Reminders**
+  - A **Gear** tab next to Log and Insights lists every machine and grinder you've used, with how many brews each has. Add one before your first shot with the box under each list
+  - **Grind scale**: tell the app how a grinder's dial works (lowest, highest, step, and whether it counts numbers, clicks or turns). The grind size field then shows a hint such as `0–50 clicks, whole numbers` and checks your entry against it, since a 15 on one grinder means something different on another. Grinders without a scale keep the open 0 to 100 field
+  - **Reminders**: add things like "Backflush every 50 shots", "Descale every 3 months" or "Clean burrs every 100 shots". They count the shots logged on that machine or grinder, or days, weeks or months, from when you last tapped **Done**
+  - A due reminder shows a banner above the log form with **Done** and **Later**; **Later** hides it until your next brew. Reminders only show while the app is open, as a web page can't reliably nudge you otherwise
+  - Machine and grinder in the log form are now the same type-or-pick dropdowns as roastery and bean, so a name is always spelled the same and lines up with its profile
+  - Importing a backup never rejects a brew because of a grind scale
+
 - **Saved Progress**
   - Unfinished forms are saved as a draft and restored on reload
   - Last-used roastery, bean, roast level, machine, grinder, and tasting notes are pre-filled
@@ -77,9 +85,10 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
   - It is for reading in a spreadsheet, not a backup: it has no photos or videos and can't be imported back. Use Export for backups
 
 - **Export / Import**
-  - Export all brews to a dated `.zip` backup holding `brews.json` and a `media/` folder of photos and videos
+  - Export all brews to a dated `.zip` backup holding `brews.json` (brews and gear profiles) and a `media/` folder of photos and videos
   - Import a `.zip` backup, or a `.json` backup from an older version; invalid entries and duplicates are skipped
   - Backups made before roastery and bean were separate still import: their single "brand" becomes the roastery
+  - Importing adds gear profiles you don't have yet and never overwrites the ones you do; backups from before gear profiles import as before
   - On phones and tablets, Export, CSV and Share open the share sheet so you can save to Files, Drive and more
   - A reminder appears once 10 brews aren't in a backup yet; **Later** snoozes it for 5 more brews
 
@@ -122,7 +131,9 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
 ├── app.js                # App logic and event handling
 ├── safety.js             # Screen wake lock, persistent storage, service worker and update bar
 ├── insights.js           # Insights page: calculations, SVG charts and the Log/Insights tabs
-├── combobox.js           # Type-or-pick dropdown used for the roastery and bean fields
+├── combobox.js           # Type-or-pick dropdown used for roastery, bean, machine and grinder
+├── gear.js               # Gear profile data and sums: grind scales, reminders, what is due
+├── gear-page.js          # The Gear tab and the "maintenance due" banner
 ├── csv.js                # Turns brews into a CSV file for spreadsheets
 ├── share-card.js         # Draws the shareable brew picture on a canvas
 ├── compare.js            # Works out and draws the side-by-side brew comparison

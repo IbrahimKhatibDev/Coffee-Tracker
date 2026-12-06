@@ -154,6 +154,8 @@ const updateFilterSummary = (shown) => {
 
 // globals
 let brewLog = [];
+// Grind scales and maintenance reminders for your machines and grinders (see gear.js)
+let gearStore = gear.empty();
 let editingCard = null;
 let selectMode = false;
 const selectedIds = new Set();
@@ -209,13 +211,25 @@ const writeStorage = (key, value) => {
 };
 
 const persistBrewLog = (container = statusArea) => {
-  if (writeStorage("brewLog", brewLog)) return true;
+  if (writeStorage("brewLog", brewLog)) {
+    // Maintenance reminders count brews, so tell anything that shows them
+    document.dispatchEvent(new Event("brewlogchange"));
+    return true;
+  }
   setStatus(
     container,
     "error",
     "Couldn't save to this browser's storage. It may be full or disabled."
   );
   return false;
+};
+
+// Save new gear profiles. The caller shows an error if this returns false.
+const persistGear = (next) => {
+  if (!writeStorage("gear", next)) return false;
+  gearStore = next;
+  document.dispatchEvent(new Event("gearchange"));
+  return true;
 };
 
 // -------------------- THEME --------------------
@@ -592,7 +606,8 @@ const validateTag = (tag, existing) => {
 const readNumber = (input) => (input.validity.badInput ? "NaN" : input.value);
 
 // Validate brew values, returning a list of { field, message }
-const validateBrew = (values) => {
+// `options.scale` and `options.grinderName` hold the grinder's profile, when it has a scale
+const validateBrew = (values, options = {}) => {
   const errors = [];
   const add = (field, message) => errors.push({ field, message });
 
@@ -633,13 +648,21 @@ const validateBrew = (values) => {
   checkText("machine", "Enter the machine you used.");
   checkText("grinder", "Enter the grinder you used.");
 
-  checkNumber(
+  // A grinder with a scale sets its own range (always within 0 to 100)
+  const { scale } = options;
+  const grind = checkNumber(
     "grindSize",
-    0,
-    100,
+    scale ? scale.min : 0,
+    scale ? scale.max : 100,
     "Enter a grind size.",
-    "Grind size should be between 0 and 100."
+    scale
+      ? gear.rangeMessage(scale, options.grinderName)
+      : "Grind size should be between 0 and 100."
   );
+  if (grind !== null && scale) {
+    const message = gear.checkScale(scale, grind, options.grinderName);
+    if (message) add("grindSize", message);
+  }
 
   const dose = checkNumber(
     "doseIn",
@@ -1386,6 +1409,24 @@ const beanOptions = (roasteryText) => {
   return scoped.length > 0 ? scoped : distinctValues(brewLog, (brew) => brew.bean);
 };
 
+// Machines and grinders: the ones used in saved brews, most recent first, then
+// any profile that hasn't been used yet
+const gearOptions = (kind) => {
+  const field = kind === "grinders" ? "grinder" : "machine";
+  const names = distinctValues(brewLog, (brew) => brew[field]);
+  const seen = new Set(names.map(textKey));
+  gearStore[kind].forEach((profile) => {
+    if (!seen.has(textKey(profile.name))) names.push(profile.name);
+  });
+  return names;
+};
+
+// The grinder's scale, as the options validateBrew takes; empty without one
+const grindScaleFor = (grinderText) => {
+  const profile = gear.find(gearStore, "grinders", grinderText);
+  return profile?.scale ? { scale: profile.scale, grinderName: profile.name } : {};
+};
+
 // The text a search looks through: the roastery, bean, gear, tasting notes and observations
 const searchableText = (brew) =>
   [brew.roastery, brew.bean, brew.machine, brew.grinder, brew.observations, ...brew.tasteNotes]
@@ -1735,6 +1776,8 @@ const openEditor = (card, brew) => {
     getOptions: () => beanOptions(inputs.roastery.value),
     label: "beans",
   });
+  createCombobox({ input: inputs.machine, getOptions: () => gearOptions("machines"), label: "machines" });
+  createCombobox({ input: inputs.grinder, getOptions: () => gearOptions("grinders"), label: "grinders" });
 
   card.appendChild(editForm);
   watchFieldErrors(editForm, status);
@@ -1762,7 +1805,7 @@ const openEditor = (card, brew) => {
       observations: inputs.observations.value,
     };
 
-    const errors = validateBrew(values);
+    const errors = validateBrew(values, grindScaleFor(values.grinder));
     if (editMedia.isBusy()) {
       errors.push({ field: "media", message: "Still processing your photos and videos. Try again in a moment." });
     }
@@ -1832,6 +1875,8 @@ const renderCoffeeCard = () => {
   // The saved roasteries and beans may have changed
   roasteryBox.refresh();
   beanBox.refresh();
+  machineBox.refresh();
+  grinderBox.refresh();
 
   // Only brews on screen can stay selected, so hidden ones are never deleted
   const visibleIds = new Set(visibleBrews.map((brew) => brew.id));
@@ -2219,6 +2264,38 @@ const beanBox = createCombobox({
   getOptions: () => beanOptions(roastery.value),
   label: "beans",
 });
+// Machine and grinder work the same way, so a name is always spelled the same
+// and brews line up with their gear profile
+const machineBox = createCombobox({
+  input: machine,
+  getOptions: () => gearOptions("machines"),
+  label: "machines",
+});
+const grinderBox = createCombobox({
+  input: grinder,
+  getOptions: () => gearOptions("grinders"),
+  label: "grinders",
+});
+
+// When the grinder has a scale, say what it is and let the field step by it
+const grindHint = document.getElementById("grindHint");
+const updateGrindHint = () => {
+  const profile = gear.find(gearStore, "grinders", grinder.value);
+  const scale = profile?.scale ?? null;
+  grindHint.textContent = scale ? `${profile.name}: ${gear.describeScale(scale)}` : "";
+  grindHint.hidden = !scale;
+  grindSize.min = scale ? scale.min : 0;
+  grindSize.max = scale ? scale.max : 100;
+  grindSize.step = scale ? scale.step : "any";
+};
+grinder.addEventListener("input", updateGrindHint);
+grinder.addEventListener("change", updateGrindHint);
+// A profile added or edited on the Gear tab shows up in the form straight away
+document.addEventListener("gearchange", () => {
+  machineBox.refresh();
+  grinderBox.refresh();
+  updateGrindHint();
+});
 
 // Wait for an added item to finish storing, retrying once if it failed
 const ensureStored = async (item) => {
@@ -2317,6 +2394,7 @@ const restoreDraft = () => {
   }
 
   updateRatioPreview();
+  updateGrindHint();
   return true;
 };
 
@@ -2347,6 +2425,7 @@ const applyPreferences = (preferences) => {
     tastingNotes.set(preferences.tasteNotes);
     carriedNotes = tastingNotes.getTags();
   }
+  updateGrindHint();
 };
 
 // Reset form inputs, tags and timer
@@ -2358,6 +2437,7 @@ const resetForm = () => {
   mainMedia.clear();
   clearAllFieldErrors(form);
   updateRatioPreview();
+  updateGrindHint();
 };
 
 // Handle form submit: validate, log, render
@@ -2386,7 +2466,7 @@ const saveCoffeeLog = async (event) => {
     observations: observations.value,
   };
 
-  const errors = validateBrew(values);
+  const errors = validateBrew(values, grindScaleFor(values.grinder));
   if (pendingTagError && !errors.some(({ field }) => field === "tasteNotes")) {
     errors.push({ field: "tasteNotes", message: pendingTagError });
   }
@@ -2495,9 +2575,10 @@ const collectBackupFiles = async () => {
 
   const manifest = {
     app: EXPORT_APP_NAME,
-    version: 4, // 4 split the old "brand" into roastery and bean
+    version: 5, // 4 split the old "brand" into roastery and bean; 5 added gear profiles
     exportedAt: new Date().toISOString(),
     brews,
+    gear: gearStore,
   };
   files.unshift({
     name: BACKUP_MANIFEST,
@@ -2861,6 +2942,7 @@ const importBrews = async (file) => {
   }
 
   let entries;
+  let incomingGear = gear.empty();
   let files = new Map();
   try {
     let data;
@@ -2876,6 +2958,8 @@ const importBrews = async (file) => {
     }
     entries = Array.isArray(data) ? data : data?.brews;
     if (!Array.isArray(entries)) throw new Error("No brews array");
+    // Backups from before gear profiles simply don't have any
+    if (!Array.isArray(data)) incomingGear = gear.normalize(data.gear);
   } catch {
     setStatus(libraryStatus, "error", "That file isn't a valid brew export.");
     return;
@@ -2896,6 +2980,21 @@ const importBrews = async (file) => {
       sourceFor.set(brew.id, entry);
     }
   });
+
+  // Profiles you don't have yet; the ones you do have are never overwritten
+  const gearMerge = gear.merge(gearStore, incomingGear);
+  const gearText = `${gearMerge.added} gear profile${gearMerge.added === 1 ? "" : "s"}`;
+
+  if (added.length === 0 && gearMerge.added > 0) {
+    if (persistGear(gearMerge.store)) {
+      let message = `Imported ${gearText}. No new brews.`;
+      if (invalid > 0) message += ` Skipped ${invalid} that ${invalid === 1 ? "wasn't" : "weren't"} valid.`;
+      setStatus(libraryStatus, "success", message);
+    } else {
+      setStatus(libraryStatus, "error", "Couldn't save to this browser's storage. It may be full or disabled.");
+    }
+    return;
+  }
 
   if (added.length === 0) {
     const reason = invalid > 0
@@ -2935,10 +3034,14 @@ const importBrews = async (file) => {
   }
 
   if (everythingBackedUp) markBackedUp(Date.now());
+  // The brews are in; the profiles that came with them are a bonus
+  const gearSaved = gearMerge.added === 0 || persistGear(gearMerge.store);
   renderCoffeeCard();
   let message = `Imported ${added.length} brew${added.length === 1 ? "" : "s"}`;
   if (stored.length > 0) message += ` with ${formatMediaCount(stored)}`;
+  if (gearMerge.added > 0 && gearSaved) message += ` and ${gearText}`;
   message += ".";
+  if (!gearSaved) message += " The gear profiles couldn't be saved.";
   if (invalid > 0) {
     message += ` Skipped ${invalid} that ${invalid === 1 ? "wasn't" : "weren't"} valid.`;
   }
@@ -2981,6 +3084,7 @@ importFile.addEventListener("change", async () => {
 // load from local storage, skipping anything that isn't a usable brew
 const loadSavedBrewsFromLocalStorage = () => {
   const stored = readStorage("brewLog", []);
+  gearStore = gear.normalize(readStorage("gear", null));
 
   brewLog = (Array.isArray(stored) ? stored : [])
     .filter(

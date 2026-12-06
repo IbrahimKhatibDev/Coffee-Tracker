@@ -327,6 +327,7 @@ const insights = (() => {
   const timeChart = document.getElementById("timeChart");
   const ratioBars = document.getElementById("ratioBars");
   const bestSettingsEl = document.getElementById("bestSettings");
+  const gearView = document.getElementById("gearView");
   const tabs = document.querySelectorAll(".view-tab");
 
   // Kept while you move between tabs
@@ -571,10 +572,15 @@ const insights = (() => {
 
   // -------------------- TABS --------------------
 
+  // Switches between the Log, Insights and Gear views from the address hash.
+  // The Gear page listens for "viewchange" to draw itself when it is shown.
+  const VIEWS = { "#insights": "insights", "#gear": "gear" };
+
   const applyView = ({ moveFocus = false } = {}) => {
-    const name = location.hash === "#insights" ? "insights" : "log";
+    const name = VIEWS[location.hash] ?? "log";
     logView.hidden = name !== "log";
     view.hidden = name !== "insights";
+    gearView.hidden = name !== "gear";
 
     tabs.forEach((tab) => {
       if (tab.dataset.view === name) tab.setAttribute("aria-current", "page");
@@ -582,9 +588,10 @@ const insights = (() => {
     });
 
     if (name === "insights") render();
+    document.dispatchEvent(new CustomEvent("viewchange", { detail: { name } }));
     if (moveFocus) {
       window.scrollTo(0, 0);
-      const heading = (name === "insights" ? view : logView).querySelector("h2");
+      const heading = { log: logView, insights: view, gear: gearView }[name].querySelector("h2");
       heading.tabIndex = -1;
       heading.focus({ preventScroll: true });
     }
