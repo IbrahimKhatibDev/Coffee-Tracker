@@ -1698,6 +1698,244 @@ textarea {
   display: none;
 }
 
+/* -------------------- VIEW TABS -------------------- */
+.view-tabs {
+  display: flex;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 0 1rem;
+  background: linear-gradient(135deg, var(--espresso), var(--espresso-2));
+  border-top: 1px solid rgba(246, 234, 217, 0.12);
+  box-shadow: var(--shadow-md);
+}
+
+.view-tab {
+  padding: 0.65rem 1.4rem 0.5rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--on-espresso);
+  text-decoration: none;
+  border-bottom: 3px solid transparent;
+  opacity: 0.7;
+  transition: opacity 0.2s ease;
+}
+
+.view-tab:hover {
+  opacity: 1;
+}
+
+.view-tab[aria-current="page"] {
+  opacity: 1;
+  border-bottom-color: var(--caramel);
+}
+
+.view-tab:focus-visible {
+  outline: 2px solid var(--caramel);
+  outline-offset: -4px;
+  opacity: 1;
+}
+
+/* Focus moves to a view's heading when you switch tabs */
+h2[tabindex="-1"]:focus {
+  outline: none;
+}
+
+.empty-state a {
+  font-weight: 600;
+  color: var(--accent-color);
+}
+
+/* -------------------- INSIGHTS -------------------- */
+.insights-filters {
+  padding: 0 0 0.25rem;
+}
+
+.insights-note {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.insight-block {
+  margin-top: 2.25rem;
+}
+
+.insight-block h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+  font-weight: 600;
+  color: var(--accent-color);
+}
+
+.insight-summary {
+  margin: 0.25rem 0 0.9rem;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+
+.chart-svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.chart-grid {
+  stroke: var(--card-border);
+  stroke-width: 1;
+}
+
+.chart-label {
+  fill: var(--text-muted);
+  font-family: var(--font-body);
+  font-size: 11px;
+}
+
+.chart-dot {
+  fill: var(--accent-color);
+  fill-opacity: 0.55;
+  stroke: var(--accent-color);
+  stroke-width: 1;
+  transition: fill-opacity 0.15s ease;
+}
+
+.chart-dot:hover {
+  fill-opacity: 1;
+}
+
+.chart-line {
+  fill: none;
+  stroke: var(--text-color);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.75;
+}
+
+.chart-marker {
+  stroke: var(--caramel);
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+}
+
+.chart-marker-label {
+  fill: var(--accent-color);
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ratio-bars {
+  display: grid;
+  gap: 0.85rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ratio-row {
+  display: grid;
+  grid-template-columns: minmax(0, 9rem) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.ratio-name {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.ratio-track {
+  display: block;
+  height: 0.8rem;
+  overflow: hidden;
+  background-color: var(--surface-sunken);
+  border-radius: 999px;
+}
+
+.ratio-fill {
+  display: block;
+  width: var(--w);
+  height: 100%;
+  background-color: var(--accent-color);
+  border-radius: 999px;
+}
+
+.ratio-value {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.ratio-count {
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.best-list {
+  display: grid;
+  gap: 1rem;
+}
+
+.best-card {
+  padding: 1.1rem 1.25rem;
+  background-color: var(--surface);
+  border: 1px solid var(--card-border);
+  border-left: 6px solid var(--caramel);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.best-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.best-grinder {
+  margin: 0.15rem 0 0;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.best-basis {
+  margin: 0.5rem 0 0;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.best-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
+  gap: 0.6rem;
+  margin: 0.9rem 0 0;
+}
+
+.stat-note {
+  display: block;
+  margin-top: 0.1rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+@media (max-width: 520px) {
+  .ratio-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 0.35rem;
+  }
+
+  .ratio-track {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
 /* -------------------- RESPONSIVE (Mobile) -------------------- */
 @media (max-width: 600px) {
   .container {

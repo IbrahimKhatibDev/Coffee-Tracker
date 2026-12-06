@@ -34,6 +34,7 @@
     <script src="safety.js" defer></script>
     <script src="zip.js" defer></script>
     <script src="app.js" defer></script>
+    <script src="insights.js" defer></script>
 </head>
 
 <body>
@@ -42,7 +43,12 @@
         <button id="darkModeToggle" class="dark-toggle" type="button" aria-label="Toggle dark mode">🌙</button>
     </header>
 
-    <main class="container">
+    <nav class="view-tabs" aria-label="Views">
+        <a class="view-tab" href="#log" data-view="log" aria-current="page">Log</a>
+        <a class="view-tab" href="#insights" data-view="insights">Insights</a>
+    </nav>
+
+    <main id="logView" class="container">
         <section class="section panel">
             <div class="section-heading">
                 <h2>Log a Shot</h2>
@@ -248,6 +254,63 @@
             <div id="brewLogContainer" class="cards"></div>
         </section>
     </main>
+
+    <main id="insightsView" class="container" hidden>
+        <section class="section panel" aria-labelledby="insightsTitle">
+            <div class="section-heading">
+                <h2 id="insightsTitle">Insights</h2>
+                <p class="section-subtitle">What your shots are telling you.</p>
+            </div>
+
+            <p id="insightsEmpty" class="empty-state" hidden>
+                No brews yet. <a href="#log">Log your first shot</a> to see insights.
+            </p>
+
+            <div id="insightsContent">
+                <div class="filter-grid insights-filters">
+                    <div class="filter-group">
+                        <label for="insightsBean">Bean</label>
+                        <select id="insightsBean"></select>
+                    </div>
+                    <div class="filter-group">
+                        <label for="insightsRange">Period</label>
+                        <select id="insightsRange">
+                            <option value="all">All time</option>
+                            <option value="30">Last 30 days</option>
+                            <option value="90">Last 90 days</option>
+                            <option value="365">Last year</option>
+                        </select>
+                    </div>
+                </div>
+                <p class="insights-note">Bean and period apply to the two rating charts.</p>
+
+                <section class="insight-block" aria-labelledby="trendTitle">
+                    <h3 id="trendTitle">Rating over time</h3>
+                    <p id="trendSummary" class="insight-summary"></p>
+                    <div id="trendChart" class="chart"></div>
+                </section>
+
+                <section class="insight-block" aria-labelledby="timeTitle">
+                    <h3 id="timeTitle">Time vs rating</h3>
+                    <p id="timeSummary" class="insight-summary"></p>
+                    <div id="timeChart" class="chart"></div>
+                </section>
+
+                <section class="insight-block" aria-labelledby="ratioTitle">
+                    <h3 id="ratioTitle">Average ratio per bean</h3>
+                    <p class="insight-summary">Brew ratio is yield out divided by dose in, across all shots.</p>
+                    <div id="ratioBars"></div>
+                </section>
+
+                <section class="insight-block" aria-labelledby="bestTitle">
+                    <h3 id="bestTitle">Best settings per bean</h3>
+                    <p class="insight-summary">Averages of your shots rated 4–5★, one card per bean and grinder.</p>
+                    <div id="bestSettings" class="best-list"></div>
+                </section>
+            </div>
+        </section>
+    </main>
+
     <dialog id="mediaViewer" class="photo-viewer" aria-label="Brew photos and videos">
         <div id="viewerStage" class="viewer-stage"></div>
         <p id="viewerCounter" class="viewer-counter" aria-live="polite"></p>

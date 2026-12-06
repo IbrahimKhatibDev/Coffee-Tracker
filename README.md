@@ -44,6 +44,14 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
   - Reset filters in one click
   - Collapsible filter panel
 
+- **Insights**
+  - A **Log | Insights** switch under the title; the back button works between them
+  - **Rating over time**: every rated shot plus a rolling average of the last 5
+  - **Time vs rating**: see which extraction times earn your best ratings, with a marker at the typical time of your 4 to 5 star shots
+  - Filter the two rating charts by bean and by period (30 days, 90 days, a year, or all time)
+  - **Average ratio per bean** and **best settings per bean**: the average dose, yield, ratio, time and grind of your 4 to 5 star shots, kept separate for each grinder since grind numbers aren't comparable across grinders
+  - Charts are drawn in the browser with no libraries, and follow light and dark mode
+
 - **Saved Progress**
   - Unfinished forms are saved as a draft and restored on reload
   - Last-used brand, roast level, machine, grinder, and tasting notes are pre-filled
@@ -92,6 +100,7 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
 ├── styles.css            # Theme, layout, and component styles
 ├── app.js                # App logic and event handling
 ├── safety.js             # Screen wake lock, persistent storage, service worker and update bar
+├── insights.js           # Insights page: calculations, SVG charts and the Log/Insights tabs
 ├── zip.js                # Reads and writes .zip backups
 ├── manifest.webmanifest  # Install metadata (name, colours, icons)
 ├── sw.js                 # Service worker for offline use

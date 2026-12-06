@@ -1,0 +1,603 @@
+// Insights page: charts and summaries worked out from the saved brews.
+//
+// Loaded after app.js, whose `brewLog` and `parseTime` it reads. Everything it
+// draws is built with textContent and setAttribute, never innerHTML, so bean
+// and grinder names can't inject markup.
+
+const insights = (() => {
+  const TOP_RATING = 4; // "top shots" are rated 4 or 5 stars
+  const TREND_WINDOW = 5; // shots in the rolling average
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const RANGE_DAYS = { 30: 30, 90: 90, 365: 365, all: null };
+
+  // -------------------- CALCULATIONS --------------------
+
+  // Beans and grinders are grouped ignoring case and extra spaces
+  const keyOf = (name) => name.trim().toLowerCase().replace(/\s+/g, " ");
+
+  const toNumber = (value) =>
+    value === "" || value == null || !Number.isFinite(Number(value))
+      ? null
+      : Number(value);
+
+  const mean = (values) => values.reduce((sum, v) => sum + v, 0) / values.length;
+
+  const median = (values) => {
+    const sorted = [...values].sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  };
+
+  // mean, min and max of the values that exist; null when there are none
+  const summarize = (values) => {
+    const present = values.filter((v) => v !== null);
+    if (present.length === 0) return null;
+    return {
+      mean: mean(present),
+      min: Math.min(...present),
+      max: Math.max(...present),
+    };
+  };
+
+  // Turn saved brews into plain numbers. A brew's id is when it was made.
+  const prepare = (brews) =>
+    brews.map((brew) => {
+      const bean = String(brew.brand ?? "").trim() || "Unnamed bean";
+      const grinder = String(brew.grinder ?? "").trim();
+      const ms = parseTime(String(brew.extractionTime ?? ""));
+      const doseIn = toNumber(brew.doseIn);
+      const doseOut = toNumber(brew.doseOut);
+      const hasRatio = doseIn > 0 && doseOut > 0;
+      return {
+        id: brew.id,
+        bean,
+        beanKey: keyOf(bean),
+        grinder,
+        grinderKey: keyOf(grinder),
+        rating:
+          Number.isInteger(brew.rating) && brew.rating >= 1 && brew.rating <= 5
+            ? brew.rating
+            : null,
+        seconds: ms === null ? null : ms / 1000,
+        doseIn: doseIn > 0 ? doseIn : null,
+        doseOut: doseOut > 0 ? doseOut : null,
+        ratio: hasRatio ? doseOut / doseIn : null,
+        grind: toNumber(brew.grindSize),
+      };
+    });
+
+  // Each bean once, named as you most recently spelled it, busiest first
+  const listBeans = (shots) => {
+    const beans = new Map();
+    [...shots]
+      .sort((a, b) => a.id - b.id)
+      .forEach((shot) => {
+        const entry = beans.get(shot.beanKey) ?? {
+          key: shot.beanKey,
+          name: shot.bean,
+          count: 0,
+        };
+        entry.name = shot.bean;
+        entry.count++;
+        beans.set(shot.beanKey, entry);
+      });
+    return [...beans.values()].sort(
+      (a, b) => b.count - a.count || a.name.localeCompare(b.name)
+    );
+  };
+
+  // Rated shots for the chosen bean and period (period counts back from now)
+  const selectRated = (shots, { bean, range }, now) => {
+    const days = RANGE_DAYS[range] ?? null;
+    return shots.filter(
+      (shot) =>
+        shot.rating !== null &&
+        (bean === "all" || shot.beanKey === bean) &&
+        (days === null || shot.id >= now - days * DAY_MS)
+    );
+  };
+
+  // Average rating of each shot and the ones just before it
+  const rollingAverage = (rated) => {
+    const ordered = [...rated].sort((a, b) => a.id - b.id);
+    return ordered.map((shot, index) => ({
+      id: shot.id,
+      value: mean(
+        ordered
+          .slice(Math.max(0, index - TREND_WINDOW + 1), index + 1)
+          .map((s) => s.rating)
+      ),
+    }));
+  };
+
+  // Average of each shot's own ratio (out / in), so every shot counts equally
+  const ratioByBean = (shots) => {
+    const groups = new Map();
+    shots.forEach((shot) => {
+      if (shot.ratio === null) return;
+      const list = groups.get(shot.beanKey) ?? [];
+      list.push(shot);
+      groups.set(shot.beanKey, list);
+    });
+
+    const names = new Map(listBeans(shots).map((bean) => [bean.key, bean.name]));
+    return [...groups.entries()]
+      .map(([key, list]) => ({
+        key,
+        name: names.get(key),
+        count: list.length,
+        ratio: mean(list.map((s) => s.ratio)),
+      }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  };
+
+  // Average recipe of the top-rated shots. Grind numbers from different
+  // grinders mean different things, so each bean + grinder is its own group.
+  const bestSettings = (shots) => {
+    const names = new Map(listBeans(shots).map((bean) => [bean.key, bean.name]));
+    const groups = new Map();
+
+    [...shots]
+      .filter((shot) => shot.rating !== null && shot.rating >= TOP_RATING)
+      .sort((a, b) => a.id - b.id)
+      .forEach((shot) => {
+        const key = `${shot.beanKey}|${shot.grinderKey}`;
+        const group = groups.get(key) ?? { beanKey: shot.beanKey, shots: [] };
+        group.shots.push(shot);
+        groups.set(key, group);
+      });
+
+    return [...groups.values()]
+      .map(({ beanKey, shots: list }) => ({
+        bean: names.get(beanKey),
+        grinder: list[list.length - 1].grinder, // most recent spelling
+        count: list.length,
+        doseIn: summarize(list.map((s) => s.doseIn)),
+        doseOut: summarize(list.map((s) => s.doseOut)),
+        ratio: summarize(list.map((s) => s.ratio)),
+        seconds: summarize(list.map((s) => s.seconds)),
+        grind: summarize(list.map((s) => s.grind)),
+      }))
+      .sort((a, b) => b.count - a.count || a.bean.localeCompare(b.bean));
+  };
+
+  // -------------------- FORMATTING --------------------
+
+  const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
+  // 18 -> "18", 18.04 -> "18", 18.06 -> "18.1"
+  const trim = (value, digits = 1) => String(Number(value.toFixed(digits)));
+  const formatSeconds = (value) => `${value.toFixed(1)} s`;
+  const formatDate = (ms) =>
+    new Date(ms).toLocaleDateString(undefined, {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+  // "27.5–30.2", or nothing when every shot had the same value
+  const formatSpread = (stat) =>
+    stat.min === stat.max ? "" : `${trim(stat.min)}–${trim(stat.max)}`;
+
+  // -------------------- DOM + SVG HELPERS --------------------
+
+  const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text != null) node.textContent = text;
+    return node;
+  };
+
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const svg = (name, attrs = {}, text) => {
+    const node = document.createElementNS(SVG_NS, name);
+    Object.entries(attrs).forEach(([key, value]) => node.setAttribute(key, value));
+    if (text != null) node.textContent = text;
+    return node;
+  };
+
+  // Linear scale from a data range to a pixel range
+  const scale = (d0, d1, r0, r1) => (value) =>
+    d1 === d0 ? (r0 + r1) / 2 : r0 + ((value - d0) / (d1 - d0)) * (r1 - r0);
+
+  const paddedDomain = (min, max, minPad) => {
+    const pad = Math.max((max - min) * 0.04, minPad);
+    return [min - pad, max + pad];
+  };
+
+  const timeTicks = (min, max) => {
+    const span = max - min;
+    const step = [1, 2, 5, 10, 15, 30, 60, 120].find((s) => span / s <= 7) ?? 240;
+    const ticks = [];
+    for (let t = Math.ceil(min / step) * step; t <= max; t += step) ticks.push(t);
+    return ticks;
+  };
+
+  const dateTicks = (min, max, count) =>
+    min === max
+      ? [min]
+      : Array.from({ length: count }, (_, i) => min + ((max - min) * i) / (count - 1));
+
+  // The frame shared by both rating charts: rating rows (1-5) down the side
+  const buildChart = ({ width, xDomain, xTicks, formatTick, label, topMargin = 14 }) => {
+    const height = Math.round(Math.min(300, Math.max(210, width * 0.55)));
+    const plot = {
+      left: 38,
+      right: width - 14,
+      top: topMargin,
+      bottom: height - 34,
+    };
+    const x = scale(xDomain[0], xDomain[1], plot.left, plot.right);
+    const y = scale(0.5, 5.5, plot.bottom, plot.top);
+
+    const root = svg("svg", {
+      class: "chart-svg",
+      width,
+      height,
+      viewBox: `0 0 ${width} ${height}`,
+      role: "img",
+      "aria-label": label,
+    });
+
+    for (let rating = 1; rating <= 5; rating++) {
+      root.append(
+        svg("line", {
+          class: "chart-grid",
+          x1: plot.left,
+          x2: plot.right,
+          y1: y(rating),
+          y2: y(rating),
+        }),
+        svg(
+          "text",
+          { class: "chart-label", x: plot.left - 8, y: y(rating), dy: "0.35em", "text-anchor": "end" },
+          `${rating}★`
+        )
+      );
+    }
+
+    // Short spans can format several ticks identically; show each label once
+    const seen = new Set();
+    xTicks.forEach((tick) => {
+      const text = formatTick(tick);
+      if (seen.has(text)) return;
+      seen.add(text);
+
+      const nearRight = x(tick) > plot.right - 22;
+      root.append(
+        svg("line", {
+          class: "chart-grid",
+          x1: x(tick),
+          x2: x(tick),
+          y1: plot.bottom,
+          y2: plot.bottom + 4,
+        }),
+        svg(
+          "text",
+          {
+            class: "chart-label",
+            x: x(tick),
+            y: plot.bottom + 18,
+            "text-anchor": nearRight ? "end" : "middle",
+          },
+          text
+        )
+      );
+    });
+
+    return { root, x, y, plot };
+  };
+
+  const dotTitle = (shot) =>
+    [
+      formatDate(shot.id),
+      shot.bean,
+      `${shot.rating}★`,
+      shot.seconds === null ? null : formatSeconds(shot.seconds),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+
+  const addDots = (chart, shots, xOf) => {
+    shots.forEach((shot) => {
+      const dot = svg("circle", {
+        class: "chart-dot",
+        cx: xOf(shot),
+        cy: chart.y(shot.rating),
+        r: 4.5,
+      });
+      dot.append(svg("title", {}, dotTitle(shot)));
+      chart.root.append(dot);
+    });
+  };
+
+  // -------------------- RENDERING --------------------
+
+  const view = document.getElementById("insightsView");
+  const logView = document.getElementById("logView");
+  const emptyEl = document.getElementById("insightsEmpty");
+  const contentEl = document.getElementById("insightsContent");
+  const beanSelect = document.getElementById("insightsBean");
+  const rangeSelect = document.getElementById("insightsRange");
+  const trendSummary = document.getElementById("trendSummary");
+  const trendChart = document.getElementById("trendChart");
+  const timeSummary = document.getElementById("timeSummary");
+  const timeChart = document.getElementById("timeChart");
+  const ratioBars = document.getElementById("ratioBars");
+  const bestSettingsEl = document.getElementById("bestSettings");
+  const tabs = document.querySelectorAll(".view-tab");
+
+  // Kept while you move between tabs
+  const filters = { bean: "all", range: "all" };
+  let renderedWidth = 0;
+
+  const showMessage = (summaryEl, chartEl, summary, message) => {
+    summaryEl.textContent = summary;
+    chartEl.replaceChildren(el("p", "empty-state", message));
+  };
+
+  const fillBeanSelect = (beans) => {
+    if (filters.bean !== "all" && !beans.some((b) => b.key === filters.bean)) {
+      filters.bean = "all";
+    }
+    beanSelect.replaceChildren(
+      new Option("All beans", "all"),
+      ...beans.map((bean) => new Option(`${bean.name} (${bean.count})`, bean.key))
+    );
+    beanSelect.value = filters.bean;
+    rangeSelect.value = filters.range;
+  };
+
+  const renderTrend = (rated, hasAnyRated, width) => {
+    if (rated.length === 0) {
+      showMessage(
+        trendSummary,
+        trendChart,
+        "",
+        hasAnyRated
+          ? "No rated shots match this bean and period."
+          : "Rate a few shots to see how they are trending."
+      );
+      return;
+    }
+
+    const average = mean(rated.map((s) => s.rating));
+    const rolling = rollingAverage(rated);
+    let summary = `${plural(rated.length, "rated shot")} · average ${trim(average)}★`;
+    if (rated.length > TREND_WINDOW) {
+      summary += ` · last ${TREND_WINDOW} average ${trim(rolling[rolling.length - 1].value)}★`;
+    }
+    trendSummary.textContent = summary;
+
+    const ids = rated.map((s) => s.id);
+    const [min, max] = [Math.min(...ids), Math.max(...ids)];
+    const spanDays = (max - min) / DAY_MS;
+    const dateFormat =
+      spanDays > 300
+        ? { month: "short", year: "2-digit" }
+        : { day: "numeric", month: "short" };
+
+    const chart = buildChart({
+      width,
+      xDomain: paddedDomain(min, max, DAY_MS / 2),
+      xTicks: dateTicks(min, max, width < 420 ? 3 : 5),
+      formatTick: (tick) => new Date(tick).toLocaleDateString(undefined, dateFormat),
+      label: `Rating over time. ${summary}.`,
+    });
+
+    addDots(chart, rated, (shot) => chart.x(shot.id));
+    if (rolling.length >= 2) {
+      const path = rolling
+        .map((p, i) => `${i === 0 ? "M" : "L"}${chart.x(p.id)} ${chart.y(p.value)}`)
+        .join(" ");
+      chart.root.append(svg("path", { class: "chart-line", d: path }));
+    }
+    trendChart.replaceChildren(chart.root);
+  };
+
+  const renderTimeVsRating = (rated, hasAnyRated, width) => {
+    const timed = rated.filter((s) => s.seconds !== null);
+    if (timed.length === 0) {
+      showMessage(
+        timeSummary,
+        timeChart,
+        "",
+        hasAnyRated
+          ? "No rated shots match this bean and period."
+          : "Rate a few shots to see which extraction times work."
+      );
+      return;
+    }
+
+    const top = timed.filter((s) => s.rating >= TOP_RATING);
+    const topMedian = top.length > 0 ? median(top.map((s) => s.seconds)) : null;
+    const summary =
+      topMedian === null
+        ? `No shots rated ${TOP_RATING}–5★ in this selection yet.`
+        : `Your ${TOP_RATING}–5★ shots typically run about ${trim(topMedian, 0)} s (${plural(top.length, "shot")}).`;
+    timeSummary.textContent = summary;
+
+    const times = timed.map((s) => s.seconds);
+    const [lo, hi] = [Math.min(...times), Math.max(...times)];
+    const [domainMin, domainMax] = paddedDomain(lo, hi, 2);
+    const xDomain = [Math.max(0, domainMin), domainMax];
+
+    const chart = buildChart({
+      width,
+      xDomain,
+      xTicks: timeTicks(xDomain[0], xDomain[1]),
+      formatTick: (tick) => `${tick} s`,
+      label: `Extraction time against rating. ${summary}`,
+      topMargin: 28,
+    });
+
+    if (topMedian !== null) {
+      const markerX = chart.x(topMedian);
+      const nearRight = markerX > chart.plot.right - 130;
+      chart.root.append(
+        svg("line", {
+          class: "chart-marker",
+          x1: markerX,
+          x2: markerX,
+          y1: chart.plot.top - 6,
+          y2: chart.plot.bottom,
+        }),
+        svg(
+          "text",
+          {
+            class: "chart-marker-label",
+            x: markerX + (nearRight ? -6 : 6),
+            y: 12,
+            "text-anchor": nearRight ? "end" : "start",
+          },
+          `Top shots: ~${trim(topMedian, 0)} s`
+        )
+      );
+    }
+
+    addDots(chart, timed, (shot) => chart.x(shot.seconds));
+    timeChart.replaceChildren(chart.root);
+  };
+
+  const renderRatios = (shots) => {
+    const rows = ratioByBean(shots);
+    if (rows.length === 0) {
+      ratioBars.replaceChildren(el("p", "empty-state", "No brews with a dose and yield yet."));
+      return;
+    }
+
+    const widest = Math.max(...rows.map((r) => r.ratio));
+    const list = el("ul", "ratio-bars");
+    rows.forEach((row) => {
+      const item = el("li", "ratio-row");
+      const track = el("span", "ratio-track");
+      const fill = el("span", "ratio-fill");
+      fill.style.setProperty("--w", `${(row.ratio / widest) * 100}%`);
+      track.append(fill);
+
+      const value = el("span", "ratio-value", `1:${row.ratio.toFixed(1)}`);
+      value.append(el("span", "ratio-count", ` ${plural(row.count, "shot")}`));
+      item.append(el("span", "ratio-name", row.name), track, value);
+      list.append(item);
+    });
+    ratioBars.replaceChildren(list);
+  };
+
+  const createBestCard = (group) => {
+    const card = el("article", "best-card");
+    card.append(el("h4", "best-title", group.bean));
+    if (group.grinder) card.append(el("p", "best-grinder", group.grinder));
+    card.append(
+      el("p", "best-basis", `Average of ${plural(group.count, "shot")} rated ${TOP_RATING}–5★`)
+    );
+
+    const stats = el("dl", "best-stats");
+    const addStat = (label, stat, format) => {
+      if (!stat) return;
+      const item = el("div", "stat");
+      const value = el("dd", "", format(stat.mean));
+      const spread = formatSpread(stat);
+      if (spread) value.append(el("span", "stat-note", spread));
+      item.append(el("dt", "", label), value);
+      stats.append(item);
+    };
+
+    addStat("Dose in", group.doseIn, (v) => `${trim(v)} g`);
+    addStat("Dose out", group.doseOut, (v) => `${trim(v)} g`);
+    addStat("Ratio", group.ratio, (v) => `1:${v.toFixed(1)}`);
+    addStat("Time", group.seconds, formatSeconds);
+    addStat("Grind", group.grind, (v) => trim(v));
+    card.append(stats);
+    return card;
+  };
+
+  const renderBest = (shots) => {
+    const groups = bestSettings(shots);
+    if (groups.length === 0) {
+      bestSettingsEl.replaceChildren(
+        el(
+          "p",
+          "empty-state",
+          `Rate a shot ${TOP_RATING}★ or higher to see the settings that work for each bean.`
+        )
+      );
+      return;
+    }
+    bestSettingsEl.replaceChildren(...groups.map(createBestCard));
+  };
+
+  const render = () => {
+    const shots = prepare(brewLog);
+    emptyEl.hidden = shots.length > 0;
+    contentEl.hidden = shots.length === 0;
+    if (shots.length === 0) return;
+
+    fillBeanSelect(listBeans(shots));
+
+    // Charts are drawn at their real pixel width so text stays readable
+    const width = Math.floor(trendChart.clientWidth);
+    renderedWidth = width;
+
+    const hasAnyRated = shots.some((s) => s.rating !== null);
+    const rated = selectRated(shots, filters, Date.now());
+    if (width > 0) {
+      renderTrend(rated, hasAnyRated, width);
+      renderTimeVsRating(rated, hasAnyRated, width);
+    }
+    renderRatios(shots);
+    renderBest(shots);
+  };
+
+  beanSelect.addEventListener("change", () => {
+    filters.bean = beanSelect.value;
+    render();
+  });
+  rangeSelect.addEventListener("change", () => {
+    filters.range = rangeSelect.value;
+    render();
+  });
+
+  // Redraw when the width changes (rotation, window resize)
+  const redrawIfResized = () => {
+    if (!view.hidden && Math.floor(trendChart.clientWidth) !== renderedWidth) render();
+  };
+  if ("ResizeObserver" in window) {
+    new ResizeObserver(redrawIfResized).observe(contentEl);
+  } else {
+    window.addEventListener("resize", redrawIfResized);
+  }
+
+  // -------------------- TABS --------------------
+
+  const applyView = ({ moveFocus = false } = {}) => {
+    const name = location.hash === "#insights" ? "insights" : "log";
+    logView.hidden = name !== "log";
+    view.hidden = name !== "insights";
+
+    tabs.forEach((tab) => {
+      if (tab.dataset.view === name) tab.setAttribute("aria-current", "page");
+      else tab.removeAttribute("aria-current");
+    });
+
+    if (name === "insights") render();
+    if (moveFocus) {
+      window.scrollTo(0, 0);
+      const heading = (name === "insights" ? view : logView).querySelector("h2");
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    }
+  };
+
+  window.addEventListener("hashchange", () => applyView({ moveFocus: true }));
+  applyView();
+
+  return {
+    calc: {
+      prepare,
+      listBeans,
+      selectRated,
+      rollingAverage,
+      ratioByBean,
+      bestSettings,
+      median,
+    },
+  };
+})();
