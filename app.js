@@ -45,6 +45,14 @@ const selectAll = document.getElementById("selectAll");
 const selectedCount = document.getElementById("selectedCount");
 const bulkDeleteButton = document.getElementById("bulkDeleteButton");
 const bulkDoneButton = document.getElementById("bulkDoneButton");
+const bulkCompareButton = document.getElementById("bulkCompareButton");
+const bulkCsvButton = document.getElementById("bulkCsvButton");
+
+// CSV export and the comparison dialog
+const csvButton = document.getElementById("csvButton");
+const compareDialog = document.getElementById("compareDialog");
+const compareBody = document.getElementById("compareBody");
+const compareClose = document.getElementById("compareClose");
 
 // Form inputs keyed by the field names used in validation
 const formFields = {
@@ -1575,17 +1583,20 @@ const createBrewCard = (brew) => {
   const actions = document.createElement("div");
   actions.className = "card-actions";
   const editButton = createCardButton("Edit", "edit-btn");
+  const shareButton = createCardButton("Share", "share-btn");
   const deleteButton = createCardButton("Delete", "delete-btn");
   const label = brewTitle(brew) || "this";
   editButton.setAttribute("aria-label", `Edit ${label} brew`);
+  shareButton.setAttribute("aria-label", `Share ${label} brew as a picture`);
   deleteButton.setAttribute("aria-label", `Delete ${label} brew`);
-  actions.append(editButton, deleteButton);
+  actions.append(editButton, shareButton, deleteButton);
   if (!selectMode) card.appendChild(actions);
 
   editButton.addEventListener("click", () => {
     if (editingCard) return; // one edit at a time
     openEditor(card, brew);
   });
+  shareButton.addEventListener("click", () => shareBrewCard(brew, shareButton));
   deleteButton.addEventListener("click", () => cardDelete(brew.id));
 
   return card;
@@ -1894,6 +1905,9 @@ const updateBulkBar = (shown = getVisibleBrews().length) => {
   selectedCount.textContent = `${count} selected`;
   bulkDeleteButton.disabled = count === 0;
   bulkDeleteButton.textContent = count > 0 ? `Delete (${count})` : "Delete";
+  bulkCsvButton.disabled = count === 0;
+  bulkCsvButton.textContent = count > 0 ? `CSV (${count})` : "CSV";
+  bulkCompareButton.disabled = count !== 2; // a comparison needs exactly two
   selectAll.disabled = shown === 0;
   selectAll.checked = shown > 0 && count === shown;
   selectAll.indeterminate = count > 0 && count < shown;
@@ -1944,7 +1958,8 @@ selectAll.addEventListener("change", () => {
 document.addEventListener("keydown", (event) => {
   const modalOpen =
     !document.getElementById("confirmModal").classList.contains("hidden") ||
-    mediaViewer.open;
+    mediaViewer.open ||
+    compareDialog.open;
   if (event.key === "Escape" && selectMode && !modalOpen) {
     setSelectMode(false);
     selectButton.focus();
@@ -2503,10 +2518,11 @@ const downloadBlob = (blob, filename) => {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 };
 
-// Phones and tablets hand the zip to the share sheet (Save to Files, Drive, ...);
+// Phones and tablets hand a file to the share sheet (Save to Files, Drive, ...);
 // everything else downloads it. Resolves "done", "cancelled" or "needs-tap".
-const deliverBackup = async (zip, filename, { retry = false } = {}) => {
-  const file = new File([zip], filename, { type: "application/zip" });
+const deliverFile = async (blob, filename, { title, retry = false } = {}) => {
+  // Browsers match the type exactly, so drop any ";charset=..." from it
+  const file = new File([blob], filename, { type: blob.type.split(";")[0] });
   const canShare =
     isMobileDevice &&
     typeof navigator.share === "function" &&
@@ -2514,19 +2530,60 @@ const deliverBackup = async (zip, filename, { retry = false } = {}) => {
     navigator.canShare({ files: [file] });
 
   if (!canShare) {
-    downloadBlob(zip, filename);
+    downloadBlob(blob, filename);
     return "done";
   }
 
   try {
-    await navigator.share({ files: [file], title: "Espresso++ backup" });
+    await navigator.share({ files: [file], title });
     return "done";
   } catch (error) {
     if (error?.name === "AbortError") return "cancelled";
-    // Browsers want a fresh tap when building the zip took a while
+    // Browsers want a fresh tap when making the file took a while
     if (error?.name === "NotAllowedError" && !retry) return "needs-tap";
-    downloadBlob(zip, filename);
+    downloadBlob(blob, filename);
     return "done";
+  }
+};
+
+// The share sheet needs a tap of its own when the file took a while to make
+const offerSave = (blob, filename, { title, message, buttonLabel, onDone }) => {
+  clearStatus(libraryStatus);
+
+  const note = document.createElement("div");
+  note.className = "status status-info backup-ready";
+  const text = document.createElement("span");
+  text.textContent = message;
+  const save = document.createElement("button");
+  save.type = "button";
+  save.className = "library-btn";
+  save.textContent = buttonLabel;
+
+  save.addEventListener("click", async () => {
+    save.disabled = true;
+    const outcome = await deliverFile(blob, filename, { title, retry: true });
+    if (outcome === "cancelled") {
+      save.disabled = false;
+      return;
+    }
+    onDone();
+  });
+
+  note.append(text, save);
+  libraryStatus.appendChild(note);
+  // The tap may have come from a brew card far below this message
+  libraryStatus.scrollIntoView({ block: "nearest" });
+};
+
+// Send a file out, offering a button for the fresh tap if the browser wants one
+const sendFile = async (blob, filename, { title, readyMessage, buttonLabel, onDone }) => {
+  const outcome = await deliverFile(blob, filename, { title });
+  if (outcome === "cancelled") {
+    clearStatus(libraryStatus);
+  } else if (outcome === "needs-tap") {
+    offerSave(blob, filename, { title, message: readyMessage, buttonLabel, onDone });
+  } else {
+    onDone();
   }
 };
 
@@ -2582,33 +2639,6 @@ const finishBackup = (brews, startedAt) => {
   setStatus(libraryStatus, "success", `${message}.`);
 };
 
-// The share sheet needs a tap of its own when the zip took a while to build
-const offerBackupSave = (zip, filename, brews, startedAt) => {
-  clearStatus(libraryStatus);
-
-  const note = document.createElement("div");
-  note.className = "status status-info backup-ready";
-  const text = document.createElement("span");
-  text.textContent = "Your backup is ready.";
-  const save = document.createElement("button");
-  save.type = "button";
-  save.className = "library-btn";
-  save.textContent = "Save backup";
-
-  save.addEventListener("click", async () => {
-    save.disabled = true;
-    const outcome = await deliverBackup(zip, filename, { retry: true });
-    if (outcome === "cancelled") {
-      save.disabled = false;
-      return;
-    }
-    finishBackup(brews, startedAt);
-  });
-
-  note.append(text, save);
-  libraryStatus.appendChild(note);
-};
-
 const exportBrews = async () => {
   if (brewLog.length === 0) {
     setStatus(libraryStatus, "error", "No brews to export yet.");
@@ -2624,20 +2654,126 @@ const exportBrews = async () => {
     const zip = await createZip(files);
     const filename = `espresso-brews-${new Date().toISOString().slice(0, 10)}.zip`;
 
-    const outcome = await deliverBackup(zip, filename);
-    if (outcome === "cancelled") {
-      clearStatus(libraryStatus);
-    } else if (outcome === "needs-tap") {
-      offerBackupSave(zip, filename, brews, startedAt);
-    } else {
-      finishBackup(brews, startedAt);
-    }
+    await sendFile(zip, filename, {
+      title: "Espresso++ backup",
+      readyMessage: "Your backup is ready.",
+      buttonLabel: "Save backup",
+      onDone: () => finishBackup(brews, startedAt),
+    });
   } catch {
     setStatus(libraryStatus, "error", "Couldn't create the backup. It may be too large.");
   } finally {
     exportButton.disabled = false;
     backupNowButton.disabled = false;
   }
+};
+
+// -------------------- CSV EXPORT --------------------
+
+// A spreadsheet-friendly list of brews. Not a backup: no photos, and it can't
+// be imported back, so it never counts towards the backup reminder.
+const exportCsv = async (brews, { selectedOnly = false } = {}) => {
+  if (brews.length === 0) {
+    setStatus(libraryStatus, "error", "No brews to export yet.");
+    return;
+  }
+
+  const csv = createBrewsCsv(brews);
+  const today = new Date().toISOString().slice(0, 10);
+  const filename = `espresso-brews${selectedOnly ? "-selected" : ""}-${today}.csv`;
+  const count = `${brews.length} brew${brews.length === 1 ? "" : "s"}`;
+
+  try {
+    await sendFile(csv, filename, {
+      title: "Espresso++ brews",
+      readyMessage: "Your spreadsheet is ready.",
+      buttonLabel: "Save CSV",
+      onDone: () => setStatus(libraryStatus, "success", `Exported ${count} to CSV.`),
+    });
+  } catch {
+    setStatus(libraryStatus, "error", "Couldn't create the CSV file.");
+  }
+};
+
+// -------------------- SHARE CARD --------------------
+
+const toCardData = (brew) => {
+  const seconds = parseTime(brew.extractionTime || "");
+  const gear = [
+    brew.machine,
+    brew.grinder,
+    brew.grindSize != null && brew.grindSize !== "" && `Grind ${brew.grindSize}`,
+  ].filter(Boolean);
+
+  return {
+    title: brewTitle(brew) || "Untitled brew",
+    // With only a roastery, it is already the title
+    roastery: brew.bean ? brew.roastery : "",
+    rating: isRating(brew.rating) ? brew.rating : null,
+    stats: [
+      { label: "Dose", value: formatGrams(brew.doseIn) },
+      { label: "Yield", value: formatGrams(brew.doseOut) },
+      { label: "Ratio", value: formatRatio(brew.doseIn, brew.doseOut) },
+      { label: "Time", value: seconds === null ? "—" : `${(seconds / 1000).toFixed(1)} s` },
+    ],
+    gear: gear.join(" · "),
+    notes: brew.tasteNotes,
+    dateText: new Date(brew.id).toLocaleDateString(undefined, { dateStyle: "long" }),
+  };
+};
+
+// Letters and digits only, for a file name
+const fileSlug = (text) =>
+  text
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40);
+
+const shareBrewCard = async (brew, button) => {
+  button.disabled = true;
+  setStatus(libraryStatus, "info", "Making your picture…");
+  libraryStatus.scrollIntoView({ block: "nearest" });
+  try {
+    // The first photo, or a video's still. Without one the card draws the cup.
+    const first = brew.media[0];
+    const photo = first ? await getMediaBlob(thumbnailKey(first)).catch(() => null) : null;
+    const image = await createShareCard(toCardData(brew), photo ?? null);
+
+    const date = new Date(brew.id).toISOString().slice(0, 10);
+    const filename = `espresso-${fileSlug(brewTitle(brew)) || "brew"}-${date}.png`;
+    await sendFile(image, filename, {
+      title: brewTitle(brew) || "Espresso++ brew",
+      readyMessage: "Your picture is ready.",
+      buttonLabel: "Share picture",
+      onDone: () => setStatus(libraryStatus, "success", "Made a picture of your brew."),
+    });
+  } catch {
+    setStatus(libraryStatus, "error", "Couldn't make the picture.");
+  } finally {
+    button.disabled = false;
+    libraryStatus.scrollIntoView({ block: "nearest" });
+  }
+};
+
+// -------------------- COMPARE --------------------
+
+const openComparison = () => {
+  const picked = brewLog.filter((brew) => selectedIds.has(brew.id));
+  if (picked.length !== 2) return;
+
+  // Oldest first, so the table reads as "what changed since"
+  const [older, newer] = picked.sort((a, b) => a.id - b.id);
+  compareBody.replaceChildren(
+    comparison.render(older, newer, {
+      getThumbnailUrl: (brew) =>
+        brew.media[0] ? loadMediaUrl(thumbnailKey(brew.media[0])) : null,
+    })
+  );
+  compareBody.scrollTop = 0;
+  compareDialog.showModal();
 };
 
 // Run an imported entry through the same checks as the form; null if unusable
@@ -2810,6 +2946,19 @@ const importBrews = async (file) => {
 };
 
 exportButton.addEventListener("click", exportBrews);
+csvButton.addEventListener("click", () => exportCsv(brewLog));
+bulkCsvButton.addEventListener("click", () =>
+  exportCsv(
+    brewLog.filter((brew) => selectedIds.has(brew.id)),
+    { selectedOnly: true }
+  )
+);
+bulkCompareButton.addEventListener("click", openComparison);
+compareClose.addEventListener("click", () => compareDialog.close());
+// A tap on the dimmed area behind the card closes it too
+compareDialog.addEventListener("click", (event) => {
+  if (event.target === compareDialog) compareDialog.close();
+});
 backupNowButton.addEventListener("click", exportBrews);
 backupLaterButton.addEventListener("click", () => {
   const { lastExportAt } = readBackupState();

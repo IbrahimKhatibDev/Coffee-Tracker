@@ -637,6 +637,7 @@ textarea {
 
 .library-bar {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 0.5rem;
   margin-top: 0.75rem;
@@ -973,6 +974,7 @@ textarea {
 }
 
 .edit-btn,
+.share-btn,
 .cancel-btn {
   color: var(--text-color);
   background-color: transparent;
@@ -980,6 +982,7 @@ textarea {
 }
 
 .edit-btn:hover,
+.share-btn:hover,
 .cancel-btn:hover {
   background-color: var(--surface-sunken);
 }
@@ -1583,6 +1586,8 @@ textarea {
 
 .bulk-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 0.5rem;
   margin-left: auto;
 }
@@ -2109,6 +2114,280 @@ h2[tabindex="-1"]:focus {
   .edit-field .field-error,
   .media-field + .field-error {
     grid-column: 1;
+  }
+}
+
+/* -------------------- COMPARE TWO BREWS -------------------- */
+.compare-dialog {
+  width: min(96vw, 780px);
+  max-height: 90vh;
+  padding: 0;
+  overflow: hidden;
+  color: var(--text-color);
+  background-color: var(--surface);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+}
+
+@supports (height: 1dvh) {
+  .compare-dialog {
+    max-height: 90dvh;
+  }
+}
+
+.compare-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  animation: pop-in 0.18s ease-out;
+}
+
+.compare-dialog::backdrop {
+  background: rgba(20, 12, 8, 0.7);
+  backdrop-filter: blur(3px);
+}
+
+.compare-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 0.75rem 0.75rem 1.25rem;
+  border-bottom: 1px solid var(--card-border);
+}
+
+.compare-header h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: var(--accent-color);
+}
+
+.compare-close {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--text-color);
+  background: transparent;
+  border: 1px solid var(--input-border);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.compare-close:hover {
+  background-color: var(--surface-sunken);
+}
+
+.compare-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.compare-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.95rem;
+}
+
+.compare-table th,
+.compare-table td {
+  padding: 0.65rem 0.75rem;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--card-border);
+  overflow-wrap: anywhere;
+}
+
+.compare-table thead th,
+.compare-table thead td {
+  background-color: var(--surface);
+  border-bottom: 2px solid var(--card-border);
+}
+
+/* Keep the column headings in view while scrolling, but only where there is
+   room: with photos they are tall, and on a phone they would fill the screen */
+@media (min-width: 521px) and (min-height: 760px) {
+  .compare-table thead th,
+  .compare-table thead td {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+}
+
+.compare-corner,
+.compare-label {
+  width: 24%;
+}
+
+.compare-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.compare-head {
+  font-weight: 400;
+}
+
+.compare-head > span {
+  display: block;
+}
+
+.compare-which {
+  width: fit-content;
+  margin-bottom: 0.4rem;
+  padding: 0.1rem 0.5rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  border: 1px solid var(--input-border);
+  border-radius: 999px;
+}
+
+.compare-photo {
+  width: 100%;
+  max-width: 150px;
+  aspect-ratio: 4 / 3;
+  margin-bottom: 0.5rem;
+  overflow: hidden;
+  background-color: var(--surface-sunken);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-sm);
+}
+
+.compare-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.compare-title {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text-color);
+}
+
+.compare-sub {
+  margin-top: 0.1rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.compare-stars {
+  margin-top: 0.2rem;
+  font-size: 0.9rem;
+  letter-spacing: 0.1em;
+  color: var(--caramel);
+}
+
+/* A row where the two brews differ: a bar on its edge and a heavier label,
+   so it doesn't rely on colour alone */
+.compare-table tr.differs > th,
+.compare-table tr.differs > td {
+  background-color: var(--surface-sunken);
+}
+
+@supports (background: color-mix(in srgb, red 10%, blue)) {
+  .compare-table tr.differs > th,
+  .compare-table tr.differs > td {
+    background-color: color-mix(in srgb, var(--caramel) 14%, var(--surface));
+  }
+}
+
+.compare-table tr.differs > th {
+  color: var(--accent-color);
+  box-shadow: inset 4px 0 0 var(--caramel);
+}
+
+.compare-table tr.differs .compare-text {
+  font-weight: 600;
+}
+
+.compare-text {
+  display: block;
+}
+
+.compare-value.empty {
+  color: var(--text-muted);
+}
+
+.compare-delta {
+  display: block;
+  width: fit-content;
+  margin-top: 0.25rem;
+  padding: 0.05rem 0.5rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--on-accent);
+  background-color: var(--accent-color);
+  border-radius: 999px;
+}
+
+.compare-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.compare-chip {
+  padding: 0.1rem 0.55rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  background-color: var(--surface-sunken);
+  border: 1px solid var(--card-border);
+  border-radius: 999px;
+}
+
+.compare-chip.unique {
+  font-weight: 700;
+  color: var(--accent-color);
+  border-color: var(--caramel);
+}
+
+@media (max-width: 520px) {
+  .compare-table {
+    font-size: 0.88rem;
+  }
+
+  .compare-table th,
+  .compare-table td {
+    padding: 0.55rem 0.5rem;
+  }
+
+  .compare-corner,
+  .compare-label {
+    width: 27%;
+  }
+
+  /* Narrow enough that "Observations" has to fit on one line */
+  .compare-label {
+    padding-inline: 0.4rem;
+    font-size: 0.62rem;
+    letter-spacing: 0;
+    overflow-wrap: normal;
+  }
+
+  .compare-title {
+    font-size: 0.95rem;
   }
 }
 

@@ -38,6 +38,18 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
   - Confirmation modals for deleting and discarding edits
   - Bulk delete: select several brews (or all shown) and delete them at once
 
+- **Compare Two Brews**
+  - Tap **Select**, tick exactly two brews and press **Compare**
+  - The older brew sits on the left and the newer on the right, so the table reads as "what changed since"
+  - Rows that differ are highlighted and show the change, such as `+2.5 s` or `−1` grind; ratio, dose, yield, time and rating all count
+  - Tasting notes that only one brew has are emphasised
+  - Each brew's photo shows in its column heading. Esc, the close button or a tap outside closes it, and your selection stays
+- **Share a Brew as a Picture**
+  - Every brew card has a **Share** button that makes a square 1080 × 1080 picture: your photo on top (the coffee cup if there isn't one) and the recipe underneath
+  - It shows bean and roastery, stars, dose, yield, ratio and time, your gear, up to four tasting notes and the date
+  - On phones it opens the share sheet so you can post it straight away; elsewhere it downloads a PNG
+  - The picture is redrawn from scratch, so hidden photo details such as the location it was taken at are not included
+
 - **Search, Filtering and Sorting**
   - Search by roastery, bean, machine, grinder, tasting notes or observations as you type
   - Filter by roast level and tasting notes
@@ -56,13 +68,19 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
 
 - **Saved Progress**
   - Unfinished forms are saved as a draft and restored on reload
-  - Last-used brand, roast level, machine, grinder, and tasting notes are pre-filled
+  - Last-used roastery, bean, roast level, machine, grinder, and tasting notes are pre-filled
+
+- **CSV Export**
+  - **CSV** next to Export saves every brew as a spreadsheet file; in select mode, **CSV (n)** saves just the ones you ticked
+  - One row per brew, newest first: date, roastery, bean, roast level, machine, grinder, grind size, dose, yield, ratio, time in seconds, rating, tasting notes and observations
+  - Opens in Excel, Numbers and Google Sheets with accents intact, and text that looks like a formula is saved as plain text
+  - It is for reading in a spreadsheet, not a backup: it has no photos or videos and can't be imported back. Use Export for backups
 
 - **Export / Import**
   - Export all brews to a dated `.zip` backup holding `brews.json` and a `media/` folder of photos and videos
   - Import a `.zip` backup, or a `.json` backup from an older version; invalid entries and duplicates are skipped
   - Backups made before roastery and bean were separate still import: their single "brand" becomes the roastery
-  - On phones and tablets, Export opens the share sheet so you can save the backup to Files, Drive and more
+  - On phones and tablets, Export, CSV and Share open the share sheet so you can save to Files, Drive and more
   - A reminder appears once 10 brews aren't in a backup yet; **Later** snoozes it for 5 more brews
 
 - **Validation & Messaging**
@@ -105,6 +123,9 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
 ├── safety.js             # Screen wake lock, persistent storage, service worker and update bar
 ├── insights.js           # Insights page: calculations, SVG charts and the Log/Insights tabs
 ├── combobox.js           # Type-or-pick dropdown used for the roastery and bean fields
+├── csv.js                # Turns brews into a CSV file for spreadsheets
+├── share-card.js         # Draws the shareable brew picture on a canvas
+├── compare.js            # Works out and draws the side-by-side brew comparison
 ├── zip.js                # Reads and writes .zip backups
 ├── manifest.webmanifest  # Install metadata (name, colours, icons)
 ├── sw.js                 # Service worker for offline use
