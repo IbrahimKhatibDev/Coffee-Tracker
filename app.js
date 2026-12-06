@@ -763,12 +763,22 @@ const newMediaKey = () =>
 const getMediaBlob = (key) =>
   mediaTransaction("readonly", (store) => store.get(key));
 
+// A blob made from a picked file (or a slice of a picked zip) is only a view of
+// that file. WebKit on iPhone saves it as a link to the file instead of a copy,
+// and iOS later deletes its temporary copy, leaving the photo or video broken.
+// Copying the bytes into a standalone blob first makes the saved copy real.
+const detachBlob = async (blob) =>
+  new Blob([await blob.arrayBuffer()], { type: blob.type });
+
 // Store a new item's file, and a video's thumbnail, in one transaction
-const storeMedia = (item) =>
-  mediaTransaction("readwrite", (store) => {
-    store.put(item.blob, item.key);
-    if (item.poster) store.put(item.poster, posterKey(item.key));
+const storeMedia = async (item) => {
+  const blob = await detachBlob(item.blob);
+  const poster = item.poster ? await detachBlob(item.poster) : null;
+  return mediaTransaction("readwrite", (store) => {
+    store.put(blob, item.key);
+    if (poster) store.put(poster, posterKey(item.key));
   });
+};
 
 // Nothing points at these items any more, so a failed delete is harmless
 const deleteMedia = (items) =>
