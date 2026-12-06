@@ -11,7 +11,9 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
 ## Features
 
 - **Log Coffee Brews**
-  - Brand, roast level, machine, grinder, grind size
+  - Roastery and bean (the bean is optional), roast level, machine, grinder, grind size
+  - The roastery and bean fields remember what you have saved and offer it as a dropdown; type anything new and it joins the list once the brew is saved
+  - Picking a roastery narrows the bean dropdown to that roastery's beans
   - Dose in/out (grams) with a live brew ratio preview
   - Optional 1 to 5 star shot rating
   - Tasting notes with autocomplete suggestions
@@ -37,7 +39,7 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
   - Bulk delete: select several brews (or all shown) and delete them at once
 
 - **Search, Filtering and Sorting**
-  - Search by bean, machine, grinder, tasting notes or observations as you type
+  - Search by roastery, bean, machine, grinder, tasting notes or observations as you type
   - Filter by roast level and tasting notes
   - Sort by newest, oldest or highest rated
   - Applied filters are remembered between visits
@@ -59,6 +61,7 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
 - **Export / Import**
   - Export all brews to a dated `.zip` backup holding `brews.json` and a `media/` folder of photos and videos
   - Import a `.zip` backup, or a `.json` backup from an older version; invalid entries and duplicates are skipped
+  - Backups made before roastery and bean were separate still import: their single "brand" becomes the roastery
   - On phones and tablets, Export opens the share sheet so you can save the backup to Files, Drive and more
   - A reminder appears once 10 brews aren't in a backup yet; **Later** snoozes it for 5 more brews
 
@@ -101,6 +104,7 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
 ├── app.js                # App logic and event handling
 ├── safety.js             # Screen wake lock, persistent storage, service worker and update bar
 ├── insights.js           # Insights page: calculations, SVG charts and the Log/Insights tabs
+├── combobox.js           # Type-or-pick dropdown used for the roastery and bean fields
 ├── zip.js                # Reads and writes .zip backups
 ├── manifest.webmanifest  # Install metadata (name, colours, icons)
 ├── sw.js                 # Service worker for offline use

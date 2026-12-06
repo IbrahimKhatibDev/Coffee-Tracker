@@ -40,9 +40,13 @@ const insights = (() => {
   };
 
   // Turn saved brews into plain numbers. A brew's id is when it was made.
+  // A "bean" here is one roastery + bean pair, shown as "Rogue Wave · Ethiopia
+  // Guji"; a brew with no bean groups under its roastery alone.
   const prepare = (brews) =>
     brews.map((brew) => {
-      const bean = String(brew.brand ?? "").trim() || "Unnamed bean";
+      const roastery = String(brew.roastery ?? "").trim();
+      const beanName = String(brew.bean ?? "").trim();
+      const bean = [roastery, beanName].filter(Boolean).join(" · ") || "Unnamed bean";
       const grinder = String(brew.grinder ?? "").trim();
       const ms = parseTime(String(brew.extractionTime ?? ""));
       const doseIn = toNumber(brew.doseIn);
@@ -51,7 +55,7 @@ const insights = (() => {
       return {
         id: brew.id,
         bean,
-        beanKey: keyOf(bean),
+        beanKey: `${keyOf(roastery)}|${keyOf(beanName)}`,
         grinder,
         grinderKey: keyOf(grinder),
         rating:

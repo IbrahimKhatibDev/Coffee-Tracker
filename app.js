@@ -16,7 +16,8 @@ const ratioPreview = document.getElementById("ratioPreview");
 const statusArea = document.getElementById("errorContainer");
 const brewLogContainer = document.getElementById("brewLogContainer");
 
-const brand = document.getElementById("brand");
+const roastery = document.getElementById("roastery");
+const bean = document.getElementById("bean");
 const roastLevel = document.getElementById("roastLevel");
 const machine = document.getElementById("machine");
 const grinder = document.getElementById("grinder");
@@ -47,7 +48,8 @@ const bulkDoneButton = document.getElementById("bulkDoneButton");
 
 // Form inputs keyed by the field names used in validation
 const formFields = {
-  brand,
+  roastery,
+  bean,
   roastLevel,
   machine,
   grinder,
@@ -610,7 +612,11 @@ const validateBrew = (values) => {
     return num;
   };
 
-  checkText("brand", "Enter the coffee brand.");
+  checkText("roastery", "Enter the roastery.");
+  // The bean is optional, but still capped like the other text fields
+  if (String(values.bean ?? "").trim().length > MAX_TEXT) {
+    add("bean", `Use ${MAX_TEXT} characters or fewer.`);
+  }
 
   if (!ROAST_LEVELS.includes(values.roastLevel)) {
     add("roastLevel", "Choose a roast level.");
@@ -690,7 +696,8 @@ const validateBrew = (values) => {
 
 // Convert validated values into the fields stored on a brew
 const toBrewFields = (values) => ({
-  brand: values.brand.trim(),
+  roastery: values.roastery.trim(),
+  bean: String(values.bean ?? "").trim(),
   roastLevel: values.roastLevel,
   machine: values.machine.trim(),
   grinder: values.grinder.trim(),
@@ -1276,7 +1283,7 @@ const showViewerItem = async (index) => {
 
 const openMediaViewer = (brew, index = 0) => {
   viewerItems = brew.media;
-  viewerBrewLabel = brew.brand || "untitled";
+  viewerBrewLabel = brewTitle(brew) || "untitled";
   viewerStage.replaceChildren();
   showViewerItem(index);
   mediaViewer.showModal();
@@ -1332,9 +1339,48 @@ const formatGrams = (value) =>
     ? `${value} g`
     : "—";
 
-// The text a search looks through: the bean, gear, tasting notes and observations
+// A brew's headline: its bean when it has one, otherwise its roastery
+const brewTitle = (brew) => brew.bean || brew.roastery || "";
+
+// Compare names ignoring case and extra spaces
+const textKey = (value) =>
+  String(value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+
+// The distinct values of one field across brews, most recently used first.
+// Spellings that differ only in case or spacing count as one.
+const distinctValues = (brews, pick) => {
+  const seen = new Set();
+  const values = [];
+  [...brews]
+    .sort((a, b) => b.id - a.id)
+    .forEach((brew) => {
+      const value = String(pick(brew) ?? "").trim();
+      const key = textKey(value);
+      if (value && !seen.has(key)) {
+        seen.add(key);
+        values.push(value);
+      }
+    });
+  return values;
+};
+
+// Suggestions for the roastery and bean dropdowns come from the saved brews
+const roasteryOptions = () => distinctValues(brewLog, (brew) => brew.roastery);
+
+// Beans from the roastery typed so far when it is one you have saved,
+// otherwise every bean
+const beanOptions = (roasteryText) => {
+  const key = textKey(roasteryText);
+  const fromRoastery = key
+    ? brewLog.filter((brew) => textKey(brew.roastery) === key)
+    : [];
+  const scoped = distinctValues(fromRoastery, (brew) => brew.bean);
+  return scoped.length > 0 ? scoped : distinctValues(brewLog, (brew) => brew.bean);
+};
+
+// The text a search looks through: the roastery, bean, gear, tasting notes and observations
 const searchableText = (brew) =>
-  [brew.brand, brew.machine, brew.grinder, brew.observations, ...brew.tasteNotes]
+  [brew.roastery, brew.bean, brew.machine, brew.grinder, brew.observations, ...brew.tasteNotes]
     .join(" ")
     .toLowerCase();
 
@@ -1369,7 +1415,7 @@ const createCardMedia = (brew) => {
   button.className = "card-photo";
   button.setAttribute(
     "aria-label",
-    `View ${formatMediaCount(brew.media)} of the ${brew.brand || "untitled"} brew`
+    `View ${formatMediaCount(brew.media)} of the ${brewTitle(brew) || "untitled"} brew`
   );
 
   const image = document.createElement("img");
@@ -1420,7 +1466,15 @@ const createBrewCard = (brew) => {
   const heading = document.createElement("div");
   heading.className = "card-heading";
   const title = document.createElement("h3");
-  title.textContent = brew.brand || "Untitled brew";
+  title.textContent = brewTitle(brew) || "Untitled brew";
+
+  // With a bean as the title, the roastery sits underneath it
+  let roasteryLine = null;
+  if (brew.bean && brew.roastery) {
+    roasteryLine = document.createElement("p");
+    roasteryLine.className = "card-roastery";
+    roasteryLine.textContent = brew.roastery;
+  }
 
   const date = document.createElement("p");
   date.className = "card-date";
@@ -1433,7 +1487,9 @@ const createBrewCard = (brew) => {
   });
   date.appendChild(time);
   if (isRating(brew.rating)) date.appendChild(createRatingStars(brew.rating));
-  heading.append(title, date);
+  heading.append(title);
+  if (roasteryLine) heading.append(roasteryLine);
+  heading.append(date);
   header.appendChild(heading);
 
   if (brew.roastLevel) {
@@ -1457,7 +1513,7 @@ const createBrewCard = (brew) => {
     checkbox.type = "checkbox";
     checkbox.className = "card-select";
     checkbox.checked = selectedIds.has(brew.id);
-    checkbox.setAttribute("aria-label", `Select ${brew.brand || "untitled"} brew`);
+    checkbox.setAttribute("aria-label", `Select ${brewTitle(brew) || "untitled"} brew`);
     header.prepend(checkbox);
     card.classList.add("is-selectable");
     card.classList.toggle("is-selected", checkbox.checked);
@@ -1520,7 +1576,7 @@ const createBrewCard = (brew) => {
   actions.className = "card-actions";
   const editButton = createCardButton("Edit", "edit-btn");
   const deleteButton = createCardButton("Delete", "delete-btn");
-  const label = brew.brand || "this";
+  const label = brewTitle(brew) || "this";
   editButton.setAttribute("aria-label", `Edit ${label} brew`);
   deleteButton.setAttribute("aria-label", `Delete ${label} brew`);
   actions.append(editButton, deleteButton);
@@ -1537,7 +1593,8 @@ const createBrewCard = (brew) => {
 
 // Fields shown in the inline edit form
 const EDIT_FIELDS = [
-  { name: "brand", label: "Brand", type: "text", maxLength: MAX_TEXT },
+  { name: "roastery", label: "Roastery", type: "text", maxLength: MAX_TEXT },
+  { name: "bean", label: "Bean (optional)", type: "text", maxLength: MAX_TEXT },
   { name: "roastLevel", label: "Roast level", type: "select" },
   { name: "machine", label: "Machine", type: "text", maxLength: MAX_TEXT },
   { name: "grinder", label: "Grinder", type: "text", maxLength: MAX_TEXT },
@@ -1628,7 +1685,8 @@ const openEditor = (card, brew) => {
     inputs[name] = input;
   });
 
-  inputs.brand.value = brew.brand ?? "";
+  inputs.roastery.value = brew.roastery ?? "";
+  inputs.bean.value = brew.bean ?? "";
   inputs.roastLevel.value = brew.roastLevel ?? "";
   inputs.machine.value = brew.machine ?? "";
   inputs.grinder.value = brew.grinder ?? "";
@@ -1659,16 +1717,25 @@ const openEditor = (card, brew) => {
   actions.append(createCardButton("Save", "save-btn", "submit"), cancelButton);
   editForm.appendChild(actions);
 
+  // The same saved roasteries and beans as the main form offers
+  createCombobox({ input: inputs.roastery, getOptions: roasteryOptions, label: "roasteries" });
+  createCombobox({
+    input: inputs.bean,
+    getOptions: () => beanOptions(inputs.roastery.value),
+    label: "beans",
+  });
+
   card.appendChild(editForm);
   watchFieldErrors(editForm, status);
-  inputs.brand.focus();
+  inputs.roastery.focus();
 
   editForm.addEventListener("submit", (event) => {
     event.preventDefault();
     clearAllFieldErrors(editForm);
 
     const values = {
-      brand: inputs.brand.value,
+      roastery: inputs.roastery.value,
+      bean: inputs.bean.value,
       roastLevel: inputs.roastLevel.value,
       machine: inputs.machine.value,
       grinder: inputs.grinder.value,
@@ -1751,6 +1818,9 @@ const renderCoffeeCard = () => {
   const visibleBrews = getVisibleBrews();
   updateFilterSummary(visibleBrews.length);
   updateBackupBanner();
+  // The saved roasteries and beans may have changed
+  roasteryBox.refresh();
+  beanBox.refresh();
 
   // Only brews on screen can stay selected, so hidden ones are never deleted
   const visibleIds = new Set(visibleBrews.map((brew) => brew.id));
@@ -2123,6 +2193,18 @@ const mainMedia = createMediaField(document.getElementById("mediaGroup"), {
 });
 formFields.media = mainMedia.input;
 
+// Roastery and bean: type anything new, or pick from what you have saved
+const roasteryBox = createCombobox({
+  input: roastery,
+  getOptions: roasteryOptions,
+  label: "roasteries",
+});
+const beanBox = createCombobox({
+  input: bean,
+  getOptions: () => beanOptions(roastery.value),
+  label: "beans",
+});
+
 // Wait for an added item to finish storing, retrying once if it failed
 const ensureStored = async (item) => {
   if (!item.blob) return; // restored from a draft, so already stored
@@ -2135,7 +2217,8 @@ const ensureStored = async (item) => {
 };
 
 const DRAFT_TEXT_FIELDS = [
-  "brand",
+  "roastery",
+  "bean",
   "roastLevel",
   "machine",
   "grinder",
@@ -2160,7 +2243,7 @@ const saveDraft = () => {
     draft.extractionTime = extractionTimeDisplay.value;
   }
 
-  // Carried-over values don't count, like the pre-filled brand and gear
+  // Carried-over values don't count, like the pre-filled roastery, bean and gear
   const hasContent =
     draft.media.length > 0 ||
     draft.rating !== null ||
@@ -2196,6 +2279,14 @@ const restoreDraft = () => {
       formFields[key].value = draft[key];
     }
   });
+  // A draft saved before the split holds a single "brand", which was the roastery
+  if (
+    typeof draft.brand === "string" &&
+    draft.brand !== "" &&
+    !(typeof draft.roastery === "string" && draft.roastery !== "")
+  ) {
+    roastery.value = draft.brand;
+  }
   if (!ROAST_LEVELS.includes(roastLevel.value)) roastLevel.value = "";
   const draftMs =
     typeof draft.extractionTime === "string"
@@ -2219,13 +2310,19 @@ form.addEventListener("change", saveDraft);
 
 // -------------------- SAVE --------------------
 
-// Fill the brand/roast/machine/grinder fields and tasting notes from the last brew
+// Fill the roastery/bean/roast/machine/grinder fields and tasting notes from the last brew
 const applyPreferences = (preferences) => {
   if (!preferences || typeof preferences !== "object") return;
 
-  ["brand", "machine", "grinder"].forEach((key) => {
-    if (typeof preferences[key] === "string") {
-      formFields[key].value = preferences[key];
+  // Values remembered before the split hold a single "brand", the roastery
+  const remembered =
+    typeof preferences.roastery !== "string" && typeof preferences.brand === "string"
+      ? { ...preferences, roastery: preferences.brand }
+      : preferences;
+
+  ["roastery", "bean", "machine", "grinder"].forEach((key) => {
+    if (typeof remembered[key] === "string") {
+      formFields[key].value = remembered[key];
     }
   });
   if (ROAST_LEVELS.includes(preferences.roastLevel)) {
@@ -2260,7 +2357,8 @@ const saveCoffeeLog = async (event) => {
   const pendingTagError = tastingNotes.commitPending();
 
   const values = {
-    brand: brand.value,
+    roastery: roastery.value,
+    bean: bean.value,
     roastLevel: roastLevel.value,
     machine: machine.value,
     grinder: grinder.value,
@@ -2315,7 +2413,8 @@ const saveCoffeeLog = async (event) => {
 
   // last used fields for loading in
   const lastUsed = {
-    brand: coffeeBrew.brand,
+    roastery: coffeeBrew.roastery,
+    bean: coffeeBrew.bean,
     roastLevel: coffeeBrew.roastLevel,
     machine: coffeeBrew.machine,
     grinder: coffeeBrew.grinder,
@@ -2381,7 +2480,7 @@ const collectBackupFiles = async () => {
 
   const manifest = {
     app: EXPORT_APP_NAME,
-    version: 3,
+    version: 4, // 4 split the old "brand" into roastery and bean
     exportedAt: new Date().toISOString(),
     brews,
   };
@@ -2549,7 +2648,9 @@ const normalizeImportedBrew = (raw) => {
     ? raw.tasteNotes.map((note) => normalizeTag(String(note)))
     : [];
   const values = {
-    brand: String(raw.brand ?? ""),
+    // Backups from before the split hold a single "brand", which was the roastery
+    roastery: String(raw.roastery ?? raw.brand ?? ""),
+    bean: String(raw.bean ?? ""),
     roastLevel: raw.roastLevel,
     machine: String(raw.machine ?? ""),
     grinder: String(raw.grinder ?? ""),
@@ -2736,8 +2837,12 @@ const loadSavedBrewsFromLocalStorage = () => {
     .filter(
       (brew) => brew && typeof brew === "object" && Number.isFinite(brew.id)
     )
-    .map(({ hasPhoto, ...brew }) => ({
+    .map(({ hasPhoto, brand, ...brew }) => ({
       ...brew,
+      // Older versions had a single "brand", which was the roastery
+      roastery:
+        typeof brew.roastery === "string" ? brew.roastery : String(brand ?? ""),
+      bean: typeof brew.bean === "string" ? brew.bean : "",
       tasteNotes: Array.isArray(brew.tasteNotes)
         ? brew.tasteNotes.filter((note) => typeof note === "string")
         : [],
