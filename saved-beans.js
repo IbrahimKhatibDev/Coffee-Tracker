@@ -1,10 +1,12 @@
-// The Beans section of the Saved tab: your roasteries, each with its beans, and
-// the add, rename and delete buttons for both.
+// The Beans list of the Saved tab: one box to add a roastery and bean, then a
+// row per roastery. Tap a roastery to open it and see its beans listed under it;
+// tap a bean to rename or delete it. Rename and Delete for the roastery itself
+// sit at the bottom of its open row.
 //
 // Loaded after app.js, whose `brewLog`, `beansStore`, `commitSaved` and helpers
-// it uses, and before saved-page.js, which puts the section on the page. The
-// list logic (renaming, merging, counting brews) lives in beans.js. Everything
-// is built with textContent, never innerHTML, so names can't inject markup.
+// it uses, and before saved-page.js, which puts the list on the page. The list
+// logic (renaming, merging, counting brews) lives in beans.js. Everything is
+// built with textContent, never innerHTML, so names can't inject markup.
 
 const savedBeans = (() => {
   const STORAGE_ERROR = "Couldn't save to this browser's storage. It may be full or disabled.";
@@ -17,85 +19,103 @@ const savedBeans = (() => {
   };
 
   const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
+  const brewsText = (count) => (count === 0 ? "No brews yet" : plural(count, "brew"));
+  // "avg 4.3★ · best 5★", or a note when none of the brews has a rating yet
+  const trim = (value) => String(Number(value.toFixed(1)));
+  const ratingText = ({ rated, average, best }) =>
+    rated === 0 ? "Not rated yet" : `avg ${trim(average)}★ · best ${best}★`;
+  const ratingTitle = ({ rated }) =>
+    rated === 0 ? "None of these brews has a rating" : `Based on ${plural(rated, "rated brew")}`;
   const statusEl = () => document.getElementById("savedStatus");
 
-  let section = null;
+  let root = null;
   let redraw = () => {};
-  // What is being renamed: { type: "roastery", roastery } or { type: "bean", roastery, bean }
-  let editing = null;
+  // Roasteries that are opened out, by key
+  const expanded = new Set();
+  // The bean with its panel open, or the roastery being renamed:
+  // { type: "bean", roastery, bean, renaming } or { type: "roastery", roastery, renaming: true }
+  let open = null;
+  // What is typed in the add box, kept so a redraw doesn't wipe it
+  let draft = { roastery: "", bean: "" };
 
-  const isEditing = () => editing !== null;
-  const stopEditing = () => {
-    editing = null;
+  const isEditing = () => open?.renaming === true;
+  const reset = () => {
+    open = null;
+    expanded.clear();
   };
 
   const sameKey = (a, b) => beans.keyOf(a) === beans.keyOf(b);
+  const isBeanOpen = (roastery, bean) =>
+    open?.type === "bean" && sameKey(open.roastery, roastery) && sameKey(open.bean, bean);
 
   // The roastery's own spelling of a bean, when it has it
   const savedBeanName = (roastery, name) =>
     beans.findRoastery(beansStore, roastery)?.beans.find((bean) => sameKey(bean, name)) ?? null;
 
-  const focusIn = (selector) => section.querySelector(selector)?.focus();
-  const focusAddBean = (roastery) => {
-    [...section.querySelectorAll("[data-add-bean]")]
-      .find((form) => form.dataset.addBean === beans.keyOf(roastery))
-      ?.querySelector("input")
-      ?.focus();
-  };
-  const focusButton = (kind, roastery, bean = "") => {
-    [...section.querySelectorAll("[data-action]")]
-      .find((button) => button.dataset.action === `${kind}:${beans.keyOf(roastery)}:${beans.keyOf(bean)}`)
-      ?.focus();
+  // -------------------- FOCUS --------------------
+
+  const roasteryFocus = (name) => `roastery:${beans.keyOf(name)}`;
+  const beanFocus = (roastery, bean) => `bean:${beans.keyOf(roastery)}:${beans.keyOf(bean)}`;
+  const focusTarget = (value) =>
+    [...(root?.querySelectorAll("[data-focus]") ?? [])].find((node) => node.dataset.focus === value)?.focus();
+  const focusRole = (role) => root?.querySelector(`[data-role="${role}"]`)?.focus();
+
+  // A confirmation; saying no puts focus back where it was
+  const ask = (message, onYes) => {
+    const opener = document.activeElement;
+    showConfirm(message, (confirmed) => {
+      if (confirmed) onYes();
+      else if (opener?.isConnected) opener.focus();
+    });
   };
 
   // -------------------- ADDING --------------------
 
-  const addRoastery = (rawName) => {
-    const name = beans.cleanName(rawName);
-    if (!name) {
-      setStatus(statusEl(), "error", "Type the name of the roastery to add.");
-      return false;
+  // Saves a roastery, and a bean under it when one is typed.
+  // Returns { ok, roastery, focus } where focus says which box to go to next.
+  const addEntry = (rawRoastery, rawBean) => {
+    const roastery = beans.cleanName(rawRoastery);
+    const bean = beans.cleanName(rawBean);
+    if (!roastery) {
+      setStatus(statusEl(), "error", "Choose or type a roastery.");
+      return { ok: false, focus: "roastery" };
     }
-    const existing = beans.findRoastery(beansStore, name);
-    if (existing) {
-      setStatus(statusEl(), "info", `${existing.name} is already saved.`);
-      return false;
-    }
-    const next = beans.ensure(beansStore, name);
-    if (next === beansStore) {
-      setStatus(statusEl(), "error", "You can keep up to 200 roasteries.");
-      return false;
-    }
-    if (!commitSaved({ beans: next })) {
-      setStatus(statusEl(), "error", STORAGE_ERROR);
-      return false;
-    }
-    setStatus(statusEl(), "success", `Saved ${name}. Add its beans below it.`);
-    return name;
-  };
 
-  const addBean = (roastery, rawName) => {
-    const name = beans.cleanName(rawName);
-    if (!name) {
-      setStatus(statusEl(), "error", "Type the name of the bean to add.");
-      return false;
+    const existing = beans.findRoastery(beansStore, roastery);
+    const name = existing ? existing.name : roastery;
+
+    if (!bean) {
+      if (existing) {
+        setStatus(statusEl(), "info", `${name} is already saved. Type a bean to add under it.`);
+        return { ok: false, focus: "bean" };
+      }
+    } else {
+      const known = existing && savedBeanName(name, bean);
+      if (known) {
+        setStatus(statusEl(), "info", `${known} is already saved under ${name}.`);
+        return { ok: false, focus: "bean" };
+      }
     }
-    const existing = savedBeanName(roastery, name);
-    if (existing) {
-      setStatus(statusEl(), "info", `${existing} is already saved under ${roastery}.`);
-      return false;
-    }
-    const next = beans.ensure(beansStore, roastery, name);
+
+    const next = beans.ensure(beansStore, roastery, bean);
     if (next === beansStore) {
-      setStatus(statusEl(), "error", "You can keep up to 200 beans for a roastery.");
-      return false;
+      setStatus(
+        statusEl(),
+        "error",
+        existing ? "You can keep up to 200 beans for a roastery." : "You can keep up to 200 roasteries."
+      );
+      return { ok: false, focus: bean ? "bean" : "roastery" };
     }
     if (!commitSaved({ beans: next })) {
       setStatus(statusEl(), "error", STORAGE_ERROR);
-      return false;
+      return { ok: false, focus: bean ? "bean" : "roastery" };
     }
-    setStatus(statusEl(), "success", `Saved ${name} under ${roastery}.`);
-    return true;
+    setStatus(
+      statusEl(),
+      "success",
+      bean ? `Saved ${bean} under ${name}.` : `Saved ${name}. Add its beans next.`
+    );
+    return { ok: true, roastery: name, focus: "bean" };
   };
 
   // -------------------- RENAMING --------------------
@@ -107,8 +127,9 @@ const savedBeans = (() => {
       return;
     }
     if (name === from) {
-      editing = null;
+      open = null;
       redraw();
+      focusRole("rename-roastery");
       return;
     }
 
@@ -128,23 +149,22 @@ const savedBeans = (() => {
         return;
       }
       renameInLastUsed("roastery", from, finalName);
-      editing = null;
+      open = null;
+      expanded.delete(beans.keyOf(from));
+      expanded.add(beans.keyOf(finalName));
       redraw();
       if (rewritten.count > 0) renderCoffeeCard();
       setStatus(statusEl(), "success", target ? `Merged ${from} into ${finalName}.` : `Renamed to ${finalName}.`);
-      focusButton("rename-roastery", finalName);
+      focusTarget(roasteryFocus(finalName));
     };
 
     if (target) {
-      showConfirm(
+      ask(
         `${target.name} is already saved, so ${from} will be merged into it. Its beans${count > 0 ? ` and ${plural(count, "brew")}` : ""} will move to ${target.name}.`,
-        (confirmed) => confirmed && apply()
+        apply
       );
     } else if (count > 0) {
-      showConfirm(
-        `Rename ${from} to ${name}? This updates ${plural(count, "brew")}.`,
-        (confirmed) => confirmed && apply()
-      );
+      ask(`Rename ${from} to ${name}? This updates ${plural(count, "brew")}.`, apply);
     } else {
       apply();
     }
@@ -157,8 +177,9 @@ const savedBeans = (() => {
       return;
     }
     if (name === from) {
-      editing = null;
+      open = null;
       redraw();
+      focusTarget(beanFocus(roastery, from));
       return;
     }
 
@@ -178,23 +199,20 @@ const savedBeans = (() => {
         return;
       }
       renameInLastUsed("bean", from, finalName, { roastery });
-      editing = null;
+      open = null;
       redraw();
       if (rewritten.count > 0) renderCoffeeCard();
       setStatus(statusEl(), "success", target ? `Merged ${from} into ${finalName}.` : `Renamed to ${finalName}.`);
-      focusButton("rename-bean", roastery, finalName);
+      focusTarget(beanFocus(roastery, finalName));
     };
 
     if (target) {
-      showConfirm(
+      ask(
         `${target} is already saved under ${roastery}, so ${from} will be merged into it.${count > 0 ? ` ${plural(count, "brew")} will move to ${target}.` : ""}`,
-        (confirmed) => confirmed && apply()
+        apply
       );
     } else if (count > 0) {
-      showConfirm(
-        `Rename ${from} to ${name}? This updates ${plural(count, "brew")}.`,
-        (confirmed) => confirmed && apply()
-      );
+      ask(`Rename ${from} to ${name}? This updates ${plural(count, "brew")}.`, apply);
     } else {
       apply();
     }
@@ -207,11 +225,11 @@ const savedBeans = (() => {
 
   const deleteBean = (roastery, bean) => {
     const count = beans.countBean(brewLog, roastery, bean);
-    showConfirm(`Delete ${bean} from ${roastery}?${keepsNote(count)}`, (confirmed) => {
-      if (!confirmed) return;
-      editing = null; // the list redraws when something is deleted
+    ask(`Delete ${bean} from ${roastery}?${keepsNote(count)}`, () => {
+      open = null; // the list redraws when something is deleted
       if (commitSaved({ beans: beans.removeBean(beansStore, roastery, bean) })) {
         setStatus(statusEl(), "success", `Deleted ${bean}.`);
+        focusTarget(roasteryFocus(roastery));
       } else {
         setStatus(statusEl(), "error", STORAGE_ERROR);
       }
@@ -221,11 +239,12 @@ const savedBeans = (() => {
   const deleteRoastery = (entry) => {
     const count = beans.countRoastery(brewLog, entry.name);
     const beansNote = entry.beans.length > 0 ? ` and its ${plural(entry.beans.length, "saved bean")}` : "";
-    showConfirm(`Delete ${entry.name}${beansNote}?${keepsNote(count)}`, (confirmed) => {
-      if (!confirmed) return;
-      editing = null; // the list redraws when something is deleted
+    ask(`Delete ${entry.name}${beansNote}?${keepsNote(count)}`, () => {
+      open = null; // the list redraws when something is deleted
+      expanded.delete(beans.keyOf(entry.name));
       if (commitSaved({ beans: beans.removeRoastery(beansStore, entry.name) })) {
         setStatus(statusEl(), "success", `Deleted ${entry.name}.`);
+        root?.querySelector("#saved-add-roastery")?.focus();
       } else {
         setStatus(statusEl(), "error", STORAGE_ERROR);
       }
@@ -234,159 +253,281 @@ const savedBeans = (() => {
 
   // -------------------- DRAWING --------------------
 
-  // A little form: one box and its buttons
-  let fieldCount = 0;
-  const nameForm = ({ className, labelText, value = "", placeholder, submitText, onSubmit, onCancel, data = {} }) => {
-    const form = el("form", className);
-    form.noValidate = true;
-    Object.assign(form.dataset, data);
-    const label = el("label", "visually-hidden", labelText);
-    const input = el("input");
-    input.type = "text";
-    input.id = `saved-name-${++fieldCount}`;
-    input.maxLength = beans.MAX_NAME;
-    input.value = value;
-    if (placeholder) input.placeholder = placeholder;
+  const field = (labelText, input) => {
+    const group = el("div", "input-group");
+    const label = el("label", null, labelText);
     label.htmlFor = input.id;
-    const submit = el("button", "library-btn", submitText);
-    submit.type = "submit";
-    form.append(label, input, submit);
-    if (onCancel) {
-      const cancel = el("button", "library-btn", "Cancel");
-      cancel.type = "button";
-      cancel.addEventListener("click", onCancel);
-      form.append(cancel);
-    }
+    group.append(label, input);
+    return group;
+  };
+
+  // The one box that adds a roastery and, optionally, a bean under it
+  const addForm = () => {
+    const form = el("form", "saved-add");
+    form.noValidate = true;
+
+    const roasteryInput = el("input");
+    roasteryInput.type = "text";
+    roasteryInput.id = "saved-add-roastery";
+    roasteryInput.maxLength = beans.MAX_NAME;
+    roasteryInput.placeholder = "e.g. Square Mile";
+    roasteryInput.value = draft.roastery;
+
+    const beanInput = el("input");
+    beanInput.type = "text";
+    beanInput.id = "saved-add-bean";
+    beanInput.maxLength = beans.MAX_NAME;
+    beanInput.placeholder = "e.g. Red Brick";
+    beanInput.value = draft.bean;
+
+    const roasteryField = field("Roastery", roasteryInput);
+    form.append(roasteryField, field("Bean (optional)", beanInput));
+    // Pick a roastery you have, or type a new one
+    createCombobox({ input: roasteryInput, getOptions: roasteryOptions, label: "roasteries" });
+
+    roasteryInput.addEventListener("input", () => {
+      draft.roastery = roasteryInput.value;
+    });
+    beanInput.addEventListener("input", () => {
+      draft.bean = beanInput.value;
+    });
+
+    const add = el("button", "library-btn saved-add-btn", "Add");
+    add.type = "submit";
+    form.append(add);
+
     form.addEventListener("submit", (event) => {
       event.preventDefault();
-      onSubmit(input);
+      const result = addEntry(roasteryInput.value, beanInput.value);
+      if (result.ok) {
+        // Keep the roastery filled in, ready for the next bean, and open it so the new bean shows
+        draft = { roastery: result.roastery, bean: "" };
+        expanded.add(beans.keyOf(result.roastery));
+        redraw();
+      }
+      root.querySelector(result.focus === "bean" ? "#saved-add-bean" : "#saved-add-roastery")?.focus();
     });
     return form;
   };
 
-  const actionButton = (text, className, ariaLabel, action, onClick) => {
+  // One small form: a name box with Save and Cancel
+  let formCount = 0;
+  const nameForm = ({ labelText, value, onSubmit, onCancel }) => {
+    const form = el("form", "saved-rename");
+    form.noValidate = true;
+    const input = el("input");
+    input.type = "text";
+    input.id = `saved-name-${++formCount}`;
+    input.maxLength = beans.MAX_NAME;
+    input.value = value;
+    const label = el("label", "visually-hidden", labelText);
+    label.htmlFor = input.id;
+    const save = el("button", "library-btn", "Save");
+    save.type = "submit";
+    const cancel = el("button", "library-btn", "Cancel");
+    cancel.type = "button";
+    cancel.addEventListener("click", onCancel);
+    form.append(label, input, save, cancel);
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      onSubmit(input.value);
+    });
+    return form;
+  };
+
+  const panelButton = (text, className, role, onClick, ariaLabel) => {
     const button = createCardButton(text, className);
-    button.setAttribute("aria-label", ariaLabel);
-    button.dataset.action = action;
+    button.dataset.role = role;
+    if (ariaLabel) button.setAttribute("aria-label", ariaLabel);
     button.addEventListener("click", onClick);
     return button;
   };
 
-  const beanRow = (roastery, bean) => {
-    const key = beans.keyOf(bean);
-    const row = el("li", "bean-row");
+  // Under an open bean: rename it or delete it (tap the bean again to close)
+  const beanPanel = (roastery, bean) => {
+    const panel = el("div", "saved-panel");
+    panel.setAttribute("role", "group");
+    panel.setAttribute("aria-label", `Options for ${bean}`);
 
-    if (editing?.type === "bean" && sameKey(editing.roastery, roastery) && sameKey(editing.bean, bean)) {
-      row.classList.add("is-editing");
-      row.append(
+    const stopRenaming = () => {
+      open = { ...open, renaming: false };
+      redraw();
+      focusRole("rename");
+    };
+
+    if (open.renaming) {
+      panel.append(
         nameForm({
-          className: "bean-rename",
           labelText: `New name for ${bean}`,
           value: bean,
-          submitText: "Save",
-          onSubmit: (input) => renameBean(roastery, bean, input.value),
-          onCancel: () => {
-            editing = null;
-            redraw();
-            focusButton("rename-bean", roastery, bean);
-          },
+          onSubmit: (value) => renameBean(roastery, bean, value),
+          onCancel: stopRenaming,
         })
       );
-      return row;
+    } else {
+      const actions = el("div", "saved-panel-actions");
+      actions.append(
+        panelButton(
+          "Rename",
+          "edit-btn",
+          "rename",
+          () => {
+            open = { ...open, renaming: true };
+            redraw();
+            root.querySelector(".saved-rename input")?.focus();
+          },
+          `Rename ${bean}`
+        ),
+        panelButton("Delete", "delete-btn", "delete", () => deleteBean(roastery, bean), `Delete ${bean}`)
+      );
+      panel.append(actions);
     }
 
-    const count = beans.countBean(brewLog, roastery, bean);
-    row.append(
-      el("span", "bean-name", bean),
-      el("span", "gear-meta", count === 0 ? "No brews yet" : plural(count, "brew"))
-    );
-    const actions = el("div", "bean-actions");
-    actions.append(
-      actionButton("Rename", "edit-btn", `Rename ${bean}`, `rename-bean:${beans.keyOf(roastery)}:${key}`, () => {
-        editing = { type: "bean", roastery, bean };
+    panel.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      if (open.renaming) {
+        stopRenaming();
+      } else {
+        open = null;
         redraw();
-        focusIn(".bean-rename input");
-      }),
-      actionButton("Delete", "delete-btn", `Delete ${bean} from ${roastery}`, `delete-bean:${beans.keyOf(roastery)}:${key}`, () =>
-        deleteBean(roastery, bean)
-      )
-    );
-    row.append(actions);
-    return row;
+        focusTarget(beanFocus(roastery, bean));
+      }
+    });
+    return panel;
   };
 
-  const roasteryCard = (entry) => {
-    const key = beans.keyOf(entry.name);
-    const card = el("li", "gear-card saved-roastery");
-    const renaming = editing?.type === "roastery" && sameKey(editing.roastery, entry.name);
+  // One bean in a roastery's list: its name and brews, tap to open its panel
+  const beanItem = (roastery, bean) => {
+    const isOpen = isBeanOpen(roastery, bean);
+    const item = el("li", `bean-item${isOpen ? " is-open" : ""}`);
 
-    const brewCount = beans.countRoastery(brewLog, entry.name);
-    const head = el("div", "gear-card-head");
+    const toggle = el("button", "bean-toggle");
+    toggle.type = "button";
+    toggle.dataset.focus = beanFocus(roastery, bean);
+    toggle.setAttribute("aria-expanded", String(isOpen));
+    // While its name is being edited the row stays put, so a stray tap can't lose the edit
+    toggle.disabled = isOpen && open.renaming;
+    const main = el("span", "bean-toggle-main");
+    const count = beans.countBean(brewLog, roastery, bean);
+    const meta = el("span", "saved-meta", brewsText(count));
+    if (count > 0) {
+      const stats = beans.beanRatings(brewLog, roastery, bean);
+      const rating = el("span", stats.rated > 0 ? "saved-rating" : null, ratingText(stats));
+      rating.title = ratingTitle(stats);
+      meta.append(" · ", rating);
+    }
+    main.append(el("span", "bean-toggle-name", bean), meta);
+    const chevron = el("span", "saved-row-chevron");
+    chevron.setAttribute("aria-hidden", "true");
+    toggle.append(main, chevron);
+    toggle.addEventListener("click", () => {
+      open = isOpen ? null : { type: "bean", roastery, bean, renaming: false };
+      redraw();
+      if (open) focusRole("rename");
+      else focusTarget(beanFocus(roastery, bean));
+    });
+
+    item.append(toggle);
+    if (isOpen) item.append(beanPanel(roastery, bean));
+    return item;
+  };
+
+  // Rename and Delete for the roastery itself, at the bottom of its open row
+  const roasteryActions = (entry) => {
+    const renaming = open?.type === "roastery" && sameKey(open.roastery, entry.name);
     if (renaming) {
-      card.classList.add("is-editing");
-      head.append(
-        nameForm({
-          className: "bean-rename roastery-rename",
-          labelText: `New name for ${entry.name}`,
-          value: entry.name,
-          submitText: "Save",
-          onSubmit: (input) => renameRoastery(entry.name, input.value),
-          onCancel: () => {
-            editing = null;
-            redraw();
-            focusButton("rename-roastery", entry.name);
-          },
-        })
-      );
-    } else {
-      head.append(
-        el("h4", "gear-name", entry.name),
-        el("span", "gear-meta", brewCount === 0 ? "No brews yet" : plural(brewCount, "brew"))
-      );
-    }
-    card.append(head);
-
-    if (entry.beans.length > 0) {
-      const list = el("ul", "bean-list");
-      entry.beans.forEach((bean) => list.append(beanRow(entry.name, bean)));
-      card.append(list);
-    } else {
-      card.append(el("p", "gear-none", "No beans saved for this roastery yet."));
+      const stopRenaming = () => {
+        open = null;
+        redraw();
+        focusRole("rename-roastery");
+      };
+      const form = nameForm({
+        labelText: `New name for ${entry.name}`,
+        value: entry.name,
+        onSubmit: (value) => renameRoastery(entry.name, value),
+        onCancel: stopRenaming,
+      });
+      form.classList.add("roastery-rename");
+      form.addEventListener("keydown", (event) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        stopRenaming();
+      });
+      return form;
     }
 
-    card.append(
-      nameForm({
-        className: "gear-add bean-add",
-        labelText: `Add a bean to ${entry.name}`,
-        placeholder: "Add a bean",
-        submitText: "Add",
-        data: { addBean: key },
-        onSubmit: (input) => {
-          if (addBean(entry.name, input.value)) {
-            redraw();
-            focusAddBean(entry.name);
-          } else {
-            input.focus();
-          }
-        },
-      })
-    );
-
-    if (!renaming) {
-      const actions = el("div", "card-actions");
-      actions.append(
-        actionButton("Rename", "edit-btn", `Rename ${entry.name}`, `rename-roastery:${key}:`, () => {
-          editing = { type: "roastery", roastery: entry.name };
+    const actions = el("div", "card-actions");
+    actions.append(
+      panelButton(
+        "Rename roastery",
+        "edit-btn",
+        "rename-roastery",
+        () => {
+          open = { type: "roastery", roastery: entry.name, renaming: true };
           redraw();
-          focusIn(".roastery-rename input");
-        }),
-        actionButton("Delete", "delete-btn", `Delete ${entry.name}`, `delete-roastery:${key}:`, () =>
-          deleteRoastery(entry)
-        )
-      );
-      card.append(actions);
+          root.querySelector(".saved-rename input")?.focus();
+        },
+        `Rename ${entry.name}`
+      ),
+      panelButton("Delete roastery", "delete-btn", "delete-roastery", () => deleteRoastery(entry), `Delete ${entry.name}`)
+    );
+    return actions;
+  };
+
+  // One roastery: a row that opens out to list its beans
+  const roasteryRow = (entry) => {
+    const key = beans.keyOf(entry.name);
+    const isOpen = expanded.has(key);
+    const editingHere = open?.renaming === true && sameKey(open.roastery, entry.name);
+    const item = el("li", `saved-row${isOpen ? " is-open" : ""}`);
+
+    const toggle = el("button", "saved-row-toggle");
+    toggle.type = "button";
+    toggle.dataset.focus = roasteryFocus(entry.name);
+    toggle.setAttribute("aria-expanded", String(isOpen));
+    toggle.disabled = editingHere;
+    const main = el("span", "saved-row-main");
+    const beanCount = entry.beans.length === 0 ? "No beans yet" : plural(entry.beans.length, "bean");
+    const brewCount = beans.countRoastery(brewLog, entry.name);
+    main.append(
+      el("span", "saved-row-name", entry.name),
+      el("span", "saved-meta", `${beanCount} · ${brewsText(brewCount)}`)
+    );
+    if (brewCount > 0) {
+      const stats = beans.roasteryRatings(brewLog, entry.name);
+      const rating = el("span", `saved-meta${stats.rated > 0 ? " saved-rating" : ""}`, ratingText(stats));
+      rating.title = ratingTitle(stats);
+      main.append(rating);
     }
-    return card;
+    const chevron = el("span", "saved-row-chevron");
+    chevron.setAttribute("aria-hidden", "true");
+    toggle.append(main, chevron);
+    toggle.addEventListener("click", () => {
+      if (isOpen) {
+        expanded.delete(key);
+        if (open && sameKey(open.roastery, entry.name)) open = null;
+      } else {
+        expanded.add(key);
+      }
+      redraw();
+      focusTarget(roasteryFocus(entry.name));
+    });
+    item.append(toggle);
+
+    if (isOpen) {
+      const body = el("div", "saved-row-detail");
+      if (entry.beans.length > 0) {
+        const list = el("ul", "bean-list");
+        entry.beans.forEach((bean) => list.append(beanItem(entry.name, bean)));
+        body.append(list);
+      } else {
+        body.append(el("p", "saved-empty", "No beans yet. Add one above."));
+      }
+      body.append(roasteryActions(entry));
+      item.append(body);
+    }
+    return item;
   };
 
   // Saved roasteries, and each one's beans, with the ones you used most recently first
@@ -397,43 +538,24 @@ const savedBeans = (() => {
       return { name: roastery.name, beans: recentFirst(roastery.beans, used, (brew) => brew.bean) };
     });
 
-  // Returns the section to put on the page. `redrawPage` redraws the whole tab.
+  // Returns the Beans list to put on the page. `redrawPage` redraws the whole tab.
   const render = (redrawPage) => {
     redraw = redrawPage;
-    section = el("section", "gear-group");
-    section.setAttribute("aria-labelledby", "saved-group-beans");
-    const title = el("h3", null, "Beans");
-    title.id = "saved-group-beans";
-    section.append(title);
+    root = el("div", "saved-beans");
+    root.append(addForm());
 
     const list = entries();
     if (list.length === 0) {
-      section.append(el("p", "gear-none", "No beans saved yet. Log a shot, or add a roastery below."));
+      root.append(
+        el("p", "saved-empty", "No beans saved yet. Add a roastery above, or log a shot and it will show up here.")
+      );
     } else {
-      const items = el("ul", "gear-list");
-      list.forEach((entry) => items.append(roasteryCard(entry)));
-      section.append(items);
+      const items = el("ul", "saved-rows");
+      list.forEach((entry) => items.append(roasteryRow(entry)));
+      root.append(items);
     }
-
-    section.append(
-      nameForm({
-        className: "gear-add",
-        labelText: "Add a roastery",
-        placeholder: "Add a roastery",
-        submitText: "Add",
-        onSubmit: (input) => {
-          const name = addRoastery(input.value);
-          if (name) {
-            redraw();
-            focusAddBean(name);
-          } else {
-            input.focus();
-          }
-        },
-      })
-    );
-    return section;
+    return root;
   };
 
-  return { render, isEditing, stopEditing };
+  return { render, isEditing, reset };
 })();

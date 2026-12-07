@@ -345,8 +345,14 @@
                 <p class="section-subtitle">Beans, grinders and machines you use. Add them here and they show up in your dropdowns.</p>
             </div>
 
+            <div class="saved-tabs" role="tablist" aria-label="Saved lists">
+                <button type="button" role="tab" class="saved-tab" id="savedTab-beans" data-list="beans" aria-controls="savedContent" aria-selected="true">Beans</button>
+                <button type="button" role="tab" class="saved-tab" id="savedTab-grinders" data-list="grinders" aria-controls="savedContent" aria-selected="false" tabindex="-1">Grinders</button>
+                <button type="button" role="tab" class="saved-tab" id="savedTab-machines" data-list="machines" aria-controls="savedContent" aria-selected="false" tabindex="-1">Machines</button>
+            </div>
+
             <div id="savedStatus" class="status-area" role="status" aria-live="polite"></div>
-            <div id="savedContent"></div>
+            <div id="savedContent" role="tabpanel" aria-labelledby="savedTab-beans"></div>
         </section>
     </main>
 

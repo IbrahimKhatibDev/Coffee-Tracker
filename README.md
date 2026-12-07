@@ -67,7 +67,9 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
   - Charts are drawn in the browser with no libraries, and follow light and dark mode
 
 - **Saved Beans & Gear**
-  - A **Saved** tab next to Log and Insights holds the beans (grouped under their roastery), grinders and machines that fill your dropdowns. Add the ones you use often before your first shot, then **rename**, **edit** or **delete** them any time
+  - A **Saved** tab next to Log and Insights holds the beans, grinders and machines that fill your dropdowns, one list at a time: switch between **Beans | Grinders | Machines** at the top. Add the ones you use often before your first shot, then **rename**, **edit** or **delete** them any time
+  - **Beans** are a list of roasteries, each showing its average and best rating (for example `avg 4.3★ · best 5★`); tap one to open it and see its beans listed under it, one per line, each with its own average and best rating. Only rated brews count. Tap a bean to rename or delete it; **Rename roastery** and **Delete roastery** sit at the bottom of the open roastery. One box at the top adds a roastery and, optionally, a bean under it
+  - **Grinders and machines** are one line each with a short summary and a red **Due** badge when a reminder is due; tap a line to see its scale and reminders, or to edit or delete it
   - Logging a brew saves its roastery, bean, machine and grinder automatically; editing an old brew only adds a name you actually changed, so something you deleted doesn't creep back
   - **Rename** fixes your brews too: every brew that used the old name is updated (the confirmation tells you how many). Renaming to a name you already have merges the two, and the one you already had keeps its own scale and reminders
   - **Delete** only removes the name from your saved list and dropdowns. Brews already logged keep their name, and deleting a roastery also removes its saved beans. The form won't pre-fill something you deleted
@@ -137,8 +139,8 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
 ├── combobox.js           # Type-or-pick dropdown used for roastery, bean, machine and grinder
 ├── beans.js              # Saved roasteries and beans: data and sums (add, rename, merge, delete)
 ├── gear.js               # Saved machines and grinders: grind scales, reminders, what is due
-├── saved-beans.js        # The Beans section of the Saved tab
-├── saved-page.js         # The Saved tab (grinders, machines) and the "maintenance due" banner
+├── saved-beans.js        # The Beans list on the Saved tab: add box, collapsible roasteries, their beans and rename/delete
+├── saved-page.js         # The Saved tab: the Beans/Grinders/Machines switch, grinder and machine rows, and the "maintenance due" banner
 ├── csv.js                # Turns brews into a CSV file for spreadsheets
 ├── share-card.js         # Draws the shareable brew picture on a canvas
 ├── compare.js            # Works out and draws the side-by-side brew comparison

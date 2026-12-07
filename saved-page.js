@@ -1,12 +1,13 @@
 // The Saved tab (your beans, grinders and machines) and the "maintenance due"
-// banner on the Log tab.
+// banner on the Log tab. A switch at the top shows one list at a time: Beans
+// (drawn by saved-beans.js), Grinders or Machines. A grinder or machine is one
+// line; tap it to open its scale and reminders, or to edit or delete it.
 //
 // Loaded after app.js, whose `brewLog`, `gearStore`, `commitSaved` and form
-// helpers it uses, after saved-beans.js, which draws the Beans section, and
-// before insights.js, which tells it when its tab is shown. The sums behind it
-// (what is due, what a scale allows, renaming) live in gear.js and beans.js.
-// Everything is built with textContent, never innerHTML, so names can't inject
-// markup.
+// helpers it uses, after saved-beans.js, and before insights.js, which tells it
+// when its tab is shown. The sums behind it (what is due, what a scale allows,
+// renaming) live in gear.js and beans.js. Everything is built with textContent,
+// never innerHTML, so names can't inject markup.
 
 const savedPage = (() => {
   const GROUPS = [
@@ -17,6 +18,7 @@ const savedPage = (() => {
   const view = document.getElementById("savedView");
   const content = document.getElementById("savedContent");
   const status = document.getElementById("savedStatus");
+  const tabButtons = [...document.querySelectorAll(".saved-tab")];
 
   const banner = document.getElementById("gearBanner");
   const bannerMessage = document.getElementById("gearBannerMessage");
@@ -33,10 +35,12 @@ const savedPage = (() => {
     return node;
   };
 
-  // The machine or grinder being edited, or null
-  let editing = null; // { kind, key }
+  // Which list is showing, and for grinders and machines the row that is open:
+  // { kind, key, editing } or null
+  let activeList = "beans";
+  let open = null;
 
-  const isOpen = () => !view.hidden;
+  const isShown = () => !view.hidden;
   const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
   const formatDay = (ms) =>
     new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
@@ -52,16 +56,19 @@ const savedPage = (() => {
       brewCount: gear.countBrews(brewLog, kind, name),
     }));
 
-  const focusEdit = (kind, key) => {
-    [...content.querySelectorAll("[data-edit]")]
-      .find((button) => button.dataset.edit === `${kind}:${key}`)
-      ?.focus();
+  const focusRow = (kind, key) => {
+    [...content.querySelectorAll("[data-row]")].find((node) => node.dataset.row === `${kind}:${key}`)?.focus();
   };
+  const focusRole = (role) => content.querySelector(`[data-role="${role}"]`)?.focus();
 
   const markDone = (kind, name, task) => {
     const next = gear.markDone(gearStore, kind, name, task.id, Date.now());
-    if (persistGear(next)) setStatus(status, "success", `${task.label} for ${name} marked done.`);
-    else setStatus(status, "error", STORAGE_ERROR);
+    if (persistGear(next)) {
+      setStatus(status, "success", `${task.label} for ${name} marked done.`);
+      focusRow(kind, gear.keyOf(name));
+    } else {
+      setStatus(status, "error", STORAGE_ERROR);
+    }
   };
 
   const taskItem = (kind, name, task) => {
@@ -100,32 +107,43 @@ const savedPage = (() => {
       entry.brewCount > 0
         ? ` Your ${plural(entry.brewCount, "brew")} ${entry.brewCount === 1 ? "keeps" : "keep"} the name.`
         : "";
+    const opener = document.activeElement;
     showConfirm(`Delete ${entry.name} from your saved ${group.kind}?${extras}${keeps}`, (confirmed) => {
-      if (!confirmed) return;
+      if (!confirmed) {
+        if (opener?.isConnected) opener.focus();
+        return;
+      }
+      open = null; // the list redraws when something is deleted
       if (persistGear(gear.removeProfile(gearStore, group.kind, entry.name))) {
         setStatus(status, "success", `Deleted ${entry.name}.`);
+        content.querySelector(`#gear-add-${group.kind}`)?.focus();
       } else {
         setStatus(status, "error", STORAGE_ERROR);
       }
     });
   };
 
-  const card = (group, entry) => {
+  // One line per grinder or machine: name and a short summary. Tap it to open.
+  const summary = (kind, entry, tasks) => {
+    const parts = [];
+    if (kind === "grinders") {
+      const scale = entry.profile?.scale;
+      // The short form here; the full description shows once the row is open
+      parts.push(scale ? `${scale.min}–${scale.max} ${scale.unit}` : "No grind scale");
+    }
+    parts.push(entry.brewCount === 0 ? "No brews yet" : plural(entry.brewCount, "brew"));
+    if (tasks.length > 0) parts.push(plural(tasks.length, "reminder"));
+    return parts.join(" · ");
+  };
+
+  const detail = (group, entry) => {
     const { kind } = group;
     const tasks = entry.profile?.tasks ?? [];
-    const due = tasks.some((task) => gear.taskState(task, brewLog, kind, entry.name, Date.now()).due);
-    const item = el("li", `gear-card${due ? " has-due" : ""}`);
-
-    const head = el("div", "gear-card-head");
-    head.append(
-      el("h4", "gear-name", entry.name),
-      el("span", "gear-meta", entry.brewCount === 0 ? "No brews yet" : plural(entry.brewCount, "brew"))
-    );
-    item.append(head);
+    const box = el("div", "saved-row-detail");
 
     if (kind === "grinders") {
       const scale = entry.profile?.scale;
-      item.append(
+      box.append(
         scale
           ? el("p", "gear-scale", `Grind scale: ${gear.describeScale(scale)}`)
           : el("p", "gear-scale none", "No grind scale set")
@@ -135,17 +153,17 @@ const savedPage = (() => {
     if (tasks.length > 0) {
       const list = el("ul", "gear-tasks");
       tasks.forEach((task) => list.append(taskItem(kind, entry.name, task)));
-      item.append(list);
+      box.append(list);
     } else {
-      item.append(el("p", "gear-none", "No reminders yet."));
+      box.append(el("p", "gear-none", "No reminders yet."));
     }
 
     const actions = el("div", "card-actions");
     const edit = createCardButton("Edit", "edit-btn");
-    edit.dataset.edit = `${kind}:${entry.key}`;
+    edit.dataset.role = "edit";
     edit.setAttribute("aria-label", `Edit ${entry.name}`);
     edit.addEventListener("click", () => {
-      editing = { kind, key: entry.key };
+      open = { kind, key: entry.key, editing: true };
       render();
       content.querySelector(".gear-form input")?.focus();
     });
@@ -153,13 +171,46 @@ const savedPage = (() => {
     remove.setAttribute("aria-label", `Delete ${entry.name}`);
     remove.addEventListener("click", () => deleteEntry(group, entry));
     actions.append(edit, remove);
-    item.append(actions);
+    box.append(actions);
+    return box;
+  };
+
+  const row = (group, entry) => {
+    const { kind } = group;
+    const tasks = entry.profile?.tasks ?? [];
+    const due = tasks.some((task) => gear.taskState(task, brewLog, kind, entry.name, Date.now()).due);
+    const isOpen = open?.kind === kind && open.key === entry.key;
+    const isEditing = isOpen && open.editing;
+    const item = el("li", `saved-row${isOpen ? " is-open" : ""}${due ? " has-due" : ""}`);
+
+    // While editing, the header stays put so a stray tap can't throw the edits away
+    const toggle = el("button", "saved-row-toggle");
+    toggle.type = "button";
+    toggle.disabled = isEditing;
+    toggle.dataset.row = `${kind}:${entry.key}`;
+    toggle.setAttribute("aria-expanded", String(isOpen));
+    const main = el("span", "saved-row-main");
+    const nameLine = el("span", "saved-row-name", entry.name);
+    if (due) nameLine.append(" ", el("span", "gear-due-badge", "Due"));
+    main.append(nameLine, el("span", "saved-meta", summary(kind, entry, tasks)));
+    const chevron = el("span", "saved-row-chevron");
+    chevron.setAttribute("aria-hidden", "true");
+    toggle.append(main, chevron);
+    toggle.addEventListener("click", () => {
+      open = isOpen ? null : { kind, key: entry.key, editing: false };
+      render();
+      focusRow(kind, entry.key);
+    });
+    item.append(toggle);
+
+    if (isEditing) item.append(editor(group, entry));
+    else if (isOpen) item.append(detail(group, entry));
     return item;
   };
 
   // A box to save a grinder or machine before you have logged a brew with it
   const addForm = (group) => {
-    const form = el("form", "gear-add");
+    const form = el("form", "saved-add saved-add-gear");
     form.noValidate = true;
     const label = el("label", "visually-hidden", `Add a ${group.singular}`);
     const input = el("input");
@@ -168,7 +219,7 @@ const savedPage = (() => {
     input.maxLength = gear.MAX_NAME;
     input.placeholder = `Add a ${group.singular}`;
     label.htmlFor = input.id;
-    const add = el("button", "library-btn", "Add");
+    const add = el("button", "library-btn saved-add-btn", "Add");
     add.type = "submit";
     form.append(label, input, add);
 
@@ -195,7 +246,7 @@ const savedPage = (() => {
         }
       }
       clearStatus(status);
-      editing = { kind: group.kind, key: gear.keyOf(existing.name) };
+      open = { kind: group.kind, key: gear.keyOf(existing.name), editing: true };
       render();
       content.querySelector(".gear-form input")?.focus();
     });
@@ -337,9 +388,9 @@ const savedPage = (() => {
     form.append(actions);
 
     cancel.addEventListener("click", () => {
-      editing = null;
+      open = { kind, key: entry.key, editing: false };
       render();
-      focusEdit(kind, entry.key);
+      focusRole("edit");
     });
 
     // Write the changes: the name (and its brews, if it changed), scale and reminders
@@ -371,7 +422,7 @@ const savedPage = (() => {
         return;
       }
       if (finalName !== entry.name) renameInLastUsed(group.field, entry.name, finalName);
-      editing = null;
+      open = { kind, key: gear.keyOf(finalName), editing: false };
       render();
       if (nextBrews) renderCoffeeCard();
       setStatus(
@@ -379,7 +430,7 @@ const savedPage = (() => {
         "success",
         target ? `Merged ${entry.name} into ${finalName}.` : `Saved ${finalName}.`
       );
-      focusEdit(kind, gear.keyOf(finalName));
+      focusRole("edit");
     };
 
     watchFieldErrors(form, formStatus);
@@ -443,16 +494,18 @@ const savedPage = (() => {
       // A new name: say what it will do to the brews first
       const target = gear.keyOf(newName) !== gear.keyOf(entry.name) ? gear.find(gearStore, kind, newName) : null;
       const count = gear.countBrews(brewLog, kind, entry.name);
+      const opener = document.activeElement;
+      const answer = (confirmed) => {
+        if (confirmed) apply(change);
+        else if (opener?.isConnected) opener.focus();
+      };
       if (target) {
         showConfirm(
           `${target.name} is already saved, so ${entry.name} will be merged into it.${count > 0 ? ` ${plural(count, "brew")} will move to ${target.name}.` : ""} ${target.name} keeps its own settings.`,
-          (confirmed) => confirmed && apply(change)
+          answer
         );
       } else if (count > 0) {
-        showConfirm(
-          `Rename ${entry.name} to ${newName}? This updates ${plural(count, "brew")}.`,
-          (confirmed) => confirmed && apply(change)
-        );
+        showConfirm(`Rename ${entry.name} to ${newName}? This updates ${plural(count, "brew")}.`, answer);
       } else {
         apply(change);
       }
@@ -463,44 +516,68 @@ const savedPage = (() => {
 
   // -------------------- DRAWING THE TAB --------------------
 
-  const gearSection = (group) => {
-    const section = el("section", "gear-group");
-    const titleId = `gear-group-${group.kind}`;
-    section.setAttribute("aria-labelledby", titleId);
-    const title = el("h3", null, group.title);
-    title.id = titleId;
-    section.append(title);
+  const gearList = (group) => {
+    const box = el("div", "saved-gear");
+    box.append(addForm(group));
 
     const entries = entriesFor(group);
     if (entries.length === 0) {
-      section.append(
-        el("p", "gear-none", `No ${group.kind} saved yet. Log a shot with a ${group.singular}, or add one below.`)
+      box.append(
+        el("p", "saved-empty", `No ${group.kind} saved yet. Add one above, or log a shot with a ${group.singular}.`)
       );
     } else {
-      const list = el("ul", "gear-list");
-      entries.forEach((entry) => {
-        const isEditing = editing?.kind === group.kind && editing.key === entry.key;
-        const item = isEditing ? el("li", "gear-card is-editing") : card(group, entry);
-        if (isEditing) {
-          const head = el("div", "gear-card-head");
-          head.append(el("h4", "gear-name", entry.name));
-          item.append(head, editor(group, entry));
-        }
-        list.append(item);
-      });
-      section.append(list);
+      const list = el("ul", "saved-rows");
+      entries.forEach((entry) => list.append(row(group, entry)));
+      box.append(list);
     }
-    section.append(addForm(group));
-    return section;
+    return box;
   };
 
   const render = () => {
-    content.replaceChildren(savedBeans.render(render), ...GROUPS.map(gearSection));
+    tabButtons.forEach((tab) => {
+      const selected = tab.dataset.list === activeList;
+      tab.setAttribute("aria-selected", String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+    });
+    content.setAttribute("aria-labelledby", `savedTab-${activeList}`);
+    content.replaceChildren(
+      activeList === "beans" ? savedBeans.render(render) : gearList(GROUPS.find((group) => group.kind === activeList))
+    );
   };
+
+  // Show another list, starting it fresh
+  const selectList = (name) => {
+    activeList = name;
+    open = null;
+    savedBeans.reset();
+    clearStatus(status);
+    render();
+  };
+
+  tabButtons.forEach((tab, index) => {
+    tab.addEventListener("click", () => {
+      if (tab.dataset.list !== activeList) selectList(tab.dataset.list);
+    });
+    // Arrow keys move between the three, like any tab strip
+    tab.addEventListener("keydown", (event) => {
+      const last = tabButtons.length - 1;
+      const next = {
+        ArrowRight: index === last ? 0 : index + 1,
+        ArrowLeft: index === 0 ? last : index - 1,
+        Home: 0,
+        End: last,
+      }[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      selectList(tabButtons[next].dataset.list);
+      tabButtons[next].focus();
+    });
+  });
 
   // -------------------- THE BANNER ON THE LOG TAB --------------------
 
   let bannerTask = null; // the one due reminder, when exactly one is showing
+  let bannerList = "grinders"; // the list "View" opens: where the first due reminder lives
 
   const updateBanner = () => {
     const due = gear
@@ -513,6 +590,7 @@ const savedPage = (() => {
     }
     const one = due.length === 1;
     bannerTask = one ? due[0] : null;
+    bannerList = due[0].kind;
     bannerMessage.textContent = one
       ? `${due[0].task.label} for ${due[0].name} is due.`
       : `${due.length} maintenance reminders are due.`;
@@ -530,6 +608,10 @@ const savedPage = (() => {
     }
   });
 
+  bannerView.addEventListener("click", () => {
+    activeList = bannerList;
+  });
+
   bannerLater.addEventListener("click", () => {
     // Hidden until the next brew is logged
     if (!persistGear(gear.snoozeDue(gearStore, brewLog, Date.now()))) {
@@ -541,7 +623,7 @@ const savedPage = (() => {
 
   const refresh = () => {
     updateBanner();
-    if (isOpen() && !editing && !savedBeans.isEditing()) render();
+    if (isShown() && !open?.editing && !savedBeans.isEditing()) render();
   };
 
   document.addEventListener("gearchange", refresh);
@@ -549,8 +631,8 @@ const savedPage = (() => {
   document.addEventListener("brewlogchange", refresh);
   document.addEventListener("viewchange", (event) => {
     if (event.detail.name === "saved") {
-      editing = null;
-      savedBeans.stopEditing();
+      open = null;
+      savedBeans.reset();
       clearStatus(status);
       render();
     }

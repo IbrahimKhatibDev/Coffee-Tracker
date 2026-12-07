@@ -1,6 +1,7 @@
 // Your saved roasteries and the beans under each. A set of plain functions over
 // plain data; it knows nothing about the page. Machines and grinders have the
-// same kind of saved list in gear.js.
+// same kind of saved list in gear.js. It also works out the average and best
+// rating of the brews behind a roastery or bean.
 //
 // The data (what gets saved and backed up):
 //
@@ -16,6 +17,7 @@ const beans = (() => {
   const MAX_NAME = 60;
   const MAX_ROASTERIES = 200;
   const MAX_BEANS = 200;
+  const MAX_RATING = 5;
 
   const keyOf = (name) => String(name ?? "").trim().toLowerCase().replace(/\s+/g, " ");
   const cleanName = (name) => String(name ?? "").trim().replace(/\s+/g, " ").slice(0, MAX_NAME);
@@ -235,6 +237,33 @@ const beans = (() => {
       { bean: cleanName(to) }
     );
 
+  // -------------------- RATINGS --------------------
+
+  const isRating = (value) => Number.isInteger(value) && value >= 1 && value <= MAX_RATING;
+
+  // { rated, average, best } for some brews. Only brews that have a rating count;
+  // average and best are null when none do.
+  const ratingStats = (brews) => {
+    const ratings = brews.map((brew) => brew.rating).filter(isRating);
+    if (ratings.length === 0) return { rated: 0, average: null, best: null };
+    return {
+      rated: ratings.length,
+      average: ratings.reduce((sum, rating) => sum + rating, 0) / ratings.length,
+      best: Math.max(...ratings),
+    };
+  };
+
+  // Across every brew with the roastery, whichever bean it was
+  const roasteryRatings = (brews, name) =>
+    ratingStats(brews.filter((brew) => keyOf(brew.roastery) === keyOf(name)));
+
+  const beanRatings = (brews, roasteryName, beanName) =>
+    ratingStats(
+      brews.filter(
+        (brew) => keyOf(brew.roastery) === keyOf(roasteryName) && keyOf(brew.bean) === keyOf(beanName)
+      )
+    );
+
   return {
     MAX_NAME,
     keyOf,
@@ -256,5 +285,8 @@ const beans = (() => {
     countBean,
     renameRoasteryInBrews,
     renameBeanInBrews,
+    ratingStats,
+    roasteryRatings,
+    beanRatings,
   };
 })();

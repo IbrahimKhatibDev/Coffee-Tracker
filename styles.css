@@ -2124,57 +2124,7 @@ a.library-btn {
   text-decoration: none;
 }
 
-.gear-group {
-  margin-top: 2rem;
-}
-
-.gear-group > h3 {
-  margin: 0 0 0.9rem;
-  font-family: var(--font-display);
-  font-size: 1.3rem;
-  font-weight: 600;
-  color: var(--accent-color);
-}
-
-.gear-list {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
-  margin: 0 0 1rem;
-  padding: 0;
-  list-style: none;
-}
-
-.gear-card {
-  padding: 1.1rem 1.25rem 1rem;
-  background-color: var(--surface);
-  border: 1px solid var(--card-border);
-  border-left: 6px solid var(--caramel);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-sm);
-}
-
-.gear-card.has-due {
-  border-left-color: var(--danger);
-}
-
-.gear-card-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.25rem 1rem;
-}
-
-.gear-name {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 1.2rem;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.gear-meta,
+.saved-meta,
 .gear-scale,
 .gear-task-rule {
   font-size: 0.85rem;
@@ -2271,73 +2221,297 @@ a.library-btn {
   background-color: var(--danger);
 }
 
-.gear-add,
-.bean-rename {
-  display: flex;
-  gap: 0.5rem;
-}
+/* -------------------- SAVED TAB -------------------- */
 
-.gear-add input,
-.bean-rename input {
-  flex: 1;
-  min-width: 0;
-  padding: 0.55rem 0.9rem;
-  font-size: 0.95rem;
-  color: var(--text-color);
-  background-color: var(--input-bg);
-  border: 1px solid var(--input-border);
+/* The switch between Beans, Grinders and Machines */
+.saved-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.25rem;
+  padding: 0.25rem;
+  margin-bottom: 1.25rem;
+  background-color: var(--surface-sunken);
   border-radius: 999px;
 }
 
-.gear-add input:focus,
-.bean-rename input:focus {
+.saved-tab {
+  min-height: 2.75rem;
+  padding: 0.4rem 0.5rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: none;
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.saved-tab[aria-selected="true"] {
+  color: var(--accent-color);
+  background-color: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.saved-tab:focus-visible {
+  outline: 2px solid var(--caramel);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .saved-tab:not([aria-selected="true"]):hover {
+    color: var(--text-color);
+  }
+}
+
+/* The add boxes: roastery + bean for beans, a single name for grinders and machines */
+.saved-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
+.saved-add .input-group {
+  margin-bottom: 0;
+}
+
+.saved-add-gear {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+}
+
+.saved-add-gear input,
+.saved-rename input {
+  width: 100%;
+  min-width: 0;
+  padding: 0.65rem 0.8rem;
+  font-size: 1rem;
+  color: var(--text-color);
+  background-color: var(--input-bg);
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-sm);
+}
+
+.saved-add-gear input:focus,
+.saved-rename input:focus {
   outline: none;
   border-color: var(--caramel);
   box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
-/* Beans: a roastery card lists its beans */
+.saved-add .library-btn,
+.saved-rename .library-btn {
+  min-height: 2.75rem;
+  padding-inline: 1.3rem;
+}
+
+.saved-rating {
+  font-weight: 600;
+  color: var(--accent-color);
+}
+
+.saved-empty {
+  margin: 0.6rem 0 0;
+  font-style: italic;
+  color: var(--text-muted);
+}
+
+.saved-rows,
 .bean-list {
-  margin: 0.75rem 0 0.9rem;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.bean-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem 0.9rem;
-  padding: 0.6rem 0;
+/* Beans: a roastery opens out into its list of beans */
+.bean-list {
+  margin: 0 0 0.25rem 0.25rem;
+  padding-left: 0.9rem;
+  border-left: 2px solid var(--card-border);
+}
+
+.bean-item + .bean-item {
   border-top: 1px solid var(--card-border);
 }
 
-.bean-name {
-  flex: 1 1 8rem;
+.bean-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.5rem 0.25rem;
+  font: inherit;
+  color: var(--text-color);
+  text-align: left;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.bean-toggle:disabled {
+  color: inherit;
+  cursor: default;
+}
+
+.bean-toggle:focus-visible {
+  outline: 2px solid var(--caramel);
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  .bean-toggle:not(:disabled):hover {
+    background-color: var(--surface-sunken);
+  }
+}
+
+.bean-toggle-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
   min-width: 0;
+}
+
+.bean-toggle-name {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
-.bean-actions {
+.bean-item.is-open > .bean-toggle .saved-row-chevron {
+  transform: rotate(45deg);
+}
+
+.bean-toggle:disabled .saved-row-chevron {
+  visibility: hidden;
+}
+
+/* The little panel under an open bean: rename or delete */
+.saved-panel {
+  margin: 0.25rem 0 0.6rem;
+  padding: 0.75rem 0.9rem;
+  background-color: var(--surface-sunken);
+  border: 1px solid var(--card-border);
+  border-left: 4px solid var(--caramel);
+  border-radius: var(--radius-sm);
+}
+
+.saved-panel-actions {
   display: flex;
-  gap: 0.4rem;
-  margin-left: auto;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }
 
-.bean-actions .card-btn {
+.saved-panel .card-btn {
+  flex: 1 1 5rem;
+  min-height: 2.75rem;
+}
+
+.saved-rename {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.saved-rename input {
+  flex: 1 1 10rem;
+}
+
+/* On a phone the name box gets its own line, with Save and Cancel sharing the next */
+@media (max-width: 560px) {
+  .saved-rename input {
+    flex-basis: 100%;
+  }
+
+  .saved-rename .library-btn {
+    flex: 1 1 6rem;
+  }
+}
+
+/* Grinders and machines: one line each; tap to open */
+.saved-rows {
+  border-top: 1px solid var(--card-border);
+}
+
+.saved-row {
+  border-bottom: 1px solid var(--card-border);
+}
+
+.saved-row-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 3.5rem;
+  padding: 0.7rem 0.25rem;
+  font: inherit;
+  color: var(--text-color);
+  text-align: left;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.saved-row-toggle:disabled {
+  color: inherit;
+  cursor: default;
+}
+
+.saved-row-toggle:focus-visible {
+  outline: 2px solid var(--caramel);
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  .saved-row-toggle:not(:disabled):hover {
+    background-color: var(--surface-sunken);
+  }
+}
+
+.saved-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
   min-width: 0;
-  padding: 0.4rem 0.8rem;
 }
 
-.bean-row .bean-rename,
-.gear-card-head .roastery-rename {
-  flex: 1;
-  min-width: 0;
+.saved-row-name {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
-.gear-card .bean-add {
-  margin: 0.6rem 0 0;
+.saved-row-chevron {
+  flex-shrink: 0;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.35rem;
+  border-right: 2px solid var(--text-muted);
+  border-bottom: 2px solid var(--text-muted);
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+}
+
+.saved-row.is-open > .saved-row-toggle .saved-row-chevron {
+  transform: rotate(45deg);
+}
+
+.saved-row-toggle:disabled .saved-row-chevron {
+  visibility: hidden;
+}
+
+.saved-row-detail,
+.saved-row .gear-form {
+  padding: 0 0.25rem 1rem;
+}
+
+.saved-row .gear-form {
+  margin-top: 0;
 }
 
 /* Editing one profile */
@@ -2406,8 +2580,22 @@ a.library-btn {
     margin-top: 0;
   }
 
-  .gear-card {
-    padding: 1rem 1rem 0.9rem;
+  .saved-add {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+
+  .saved-add-gear {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.5rem;
+  }
+
+  .saved-add .saved-add-btn {
+    width: 100%;
+  }
+
+  .saved-add-gear .saved-add-btn {
+    width: auto;
   }
 }
 
