@@ -328,6 +328,7 @@ const insights = (() => {
   const ratioBars = document.getElementById("ratioBars");
   const bestSettingsEl = document.getElementById("bestSettings");
   const savedView = document.getElementById("savedView");
+  const brewsView = document.getElementById("brewsView");
   const tabs = document.querySelectorAll(".view-tab");
 
   // Kept while you move between tabs
@@ -572,14 +573,15 @@ const insights = (() => {
 
   // -------------------- TABS --------------------
 
-  // Switches between the Log, Insights and Saved views from the address hash
+  // Switches between the Log, Brews, Insights and Saved views from the address hash
   // (#gear still opens Saved, as it was called before). The Saved page listens
   // for "viewchange" to draw itself when it is shown.
-  const VIEWS = { "#insights": "insights", "#saved": "saved", "#gear": "saved" };
+  const VIEWS = { "#brews": "brews", "#insights": "insights", "#saved": "saved", "#gear": "saved" };
 
   const applyView = ({ moveFocus = false } = {}) => {
     const name = VIEWS[location.hash] ?? "log";
     logView.hidden = name !== "log";
+    brewsView.hidden = name !== "brews";
     view.hidden = name !== "insights";
     savedView.hidden = name !== "saved";
 
@@ -592,7 +594,7 @@ const insights = (() => {
     document.dispatchEvent(new CustomEvent("viewchange", { detail: { name } }));
     if (moveFocus) {
       window.scrollTo(0, 0);
-      const heading = { log: logView, insights: view, saved: savedView }[name].querySelector("h2");
+      const heading = { log: logView, brews: brewsView, insights: view, saved: savedView }[name].querySelector("h2");
       heading.tabIndex = -1;
       heading.focus({ preventScroll: true });
     }

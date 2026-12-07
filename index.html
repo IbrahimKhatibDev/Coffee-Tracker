@@ -53,6 +53,7 @@
 
     <nav class="view-tabs" aria-label="Views">
         <a class="view-tab" href="#log" data-view="log" aria-current="page">Log</a>
+        <a class="view-tab" href="#brews" data-view="brews">Brews</a>
         <a class="view-tab" href="#insights" data-view="insights">Insights</a>
         <a class="view-tab" href="#saved" data-view="saved">Saved</a>
     </nav>
@@ -78,7 +79,16 @@
             <form class="coffee-tracker" novalidate>
                 <fieldset class="form-section">
                     <legend>Beans &amp; Gear</legend>
-                    <div class="form-grid">
+                    <!-- With your usual setup filled in, it folds into this summary so the form opens at The Shot -->
+                    <div id="setupSummary" class="setup-summary" hidden>
+                        <div class="setup-summary-text">
+                            <p id="setupSummaryBean" class="setup-summary-bean"></p>
+                            <p id="setupSummaryGear" class="setup-summary-gear"></p>
+                        </div>
+                        <button type="button" id="setupChange" class="library-btn"
+                            aria-label="Change beans and gear">Change</button>
+                    </div>
+                    <div id="setupFields" class="form-grid">
                         <div class="input-group">
                             <label for="roastery">Roastery</label>
                             <input type="text" placeholder="e.g. Rogue Wave" id="roastery" maxlength="60" />
@@ -114,7 +124,7 @@
 
                 <fieldset class="form-section">
                     <legend>The Shot</legend>
-                    <div class="form-grid">
+                    <div class="form-grid form-grid-pairs">
                         <div class="input-group">
                             <label for="grindSize">Grind size</label>
                             <input type="number" id="grindSize" placeholder="e.g. 5" min="0" max="100" step="any"
@@ -148,8 +158,9 @@
                         </div>
 
                         <div class="input-group">
-                            <span class="label">Brew ratio</span>
-                            <output id="ratioPreview" class="ratio-preview" for="doseIn doseOut">—</output>
+                            <span class="label" id="ratioLabel">Brew ratio</span>
+                            <output id="ratioPreview" class="ratio-preview" for="doseIn doseOut"
+                                aria-labelledby="ratioLabel">—</output>
                         </div>
                     </div>
                 </fieldset>
@@ -187,10 +198,12 @@
                 </div>
             </form>
         </section>
+    </main>
 
-        <section class="cards-section">
+    <main id="brewsView" class="container" hidden>
+        <section class="cards-section" aria-labelledby="brewsTitle">
             <div class="section-heading">
-                <h2>Saved Brews</h2>
+                <h2 id="brewsTitle">Your Brews</h2>
                 <div class="library-bar">
                     <button type="button" id="selectButton" class="library-btn" aria-pressed="false">Select</button>
                     <button type="button" id="exportButton" class="library-btn">Export</button>

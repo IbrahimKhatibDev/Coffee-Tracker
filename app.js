@@ -1549,30 +1549,51 @@ const createCardMedia = (brew) => {
   return button;
 };
 
-// Build the read-only card for a brew (all user text goes through textContent)
-const createBrewCard = (brew) => {
+// Brews whose cards are open, kept across re-renders (such as after an edit)
+const openCardIds = new Set();
+
+// Small text helper for the card summary
+const createSpan = (className, text) => {
+  const span = document.createElement("span");
+  span.className = className;
+  if (text !== undefined) span.textContent = text;
+  return span;
+};
+
+// Build the card for a brew (all user text goes through textContent). It shows
+// a short summary (title, roastery and date, stars, the key numbers) and opens
+// in place to the full recipe, notes, photos and the Edit, Share and Delete buttons.
+// `showGear` says whether the machine and grinder are worth repeating: not when
+// every brew uses the same ones.
+const createBrewCard = (brew, showGear = { machine: true, grinder: true }) => {
   const card = document.createElement("article");
-  card.className = "brew-card";
+  card.className = "brew-card is-compact";
   card.dataset.roast = String(brew.roastLevel || "").toLowerCase();
+  const detailsId = `brew-${brew.id}-details`;
+  const isOpen = !selectMode && openCardIds.has(brew.id);
+  card.classList.toggle("is-open", isOpen);
 
-  const header = document.createElement("header");
-  header.className = "card-header";
-
-  const heading = document.createElement("div");
+  // -- Summary: a button that opens the card (a plain block while selecting)
+  const row = document.createElement("div");
+  row.className = "card-summary-row";
+  const heading = document.createElement("h3");
   heading.className = "card-heading";
-  const title = document.createElement("h3");
-  title.textContent = brewTitle(brew) || "Untitled brew";
-
-  // With a bean as the title, the roastery sits underneath it
-  let roasteryLine = null;
-  if (brew.bean && brew.roastery) {
-    roasteryLine = document.createElement("p");
-    roasteryLine.className = "card-roastery";
-    roasteryLine.textContent = brew.roastery;
+  const toggle = document.createElement(selectMode ? "div" : "button");
+  toggle.className = "card-toggle";
+  if (!selectMode) {
+    toggle.type = "button";
+    toggle.setAttribute("aria-expanded", String(isOpen));
+    toggle.setAttribute("aria-controls", detailsId);
   }
 
-  const date = document.createElement("p");
-  date.className = "card-date";
+  toggle.appendChild(createSpan("card-title", brewTitle(brew) || "Untitled brew"));
+  if (isRating(brew.rating)) toggle.appendChild(createRatingStars(brew.rating));
+
+  // Roastery (when the bean is the title) and when it was brewed
+  const sub = createSpan("card-sub");
+  if (brew.bean && brew.roastery) {
+    sub.append(createSpan("card-roastery", brew.roastery), " · ");
+  }
   const time = document.createElement("time");
   const brewedAt = new Date(brew.id);
   time.dateTime = brewedAt.toISOString();
@@ -1580,28 +1601,48 @@ const createBrewCard = (brew) => {
     dateStyle: "medium",
     timeStyle: "short",
   });
-  date.appendChild(time);
-  if (isRating(brew.rating)) date.appendChild(createRatingStars(brew.rating));
-  heading.append(title);
-  if (roasteryLine) heading.append(roasteryLine);
-  heading.append(date);
-  header.appendChild(heading);
+  sub.appendChild(time);
+  toggle.appendChild(sub);
 
-  if (brew.roastLevel) {
-    const badge = document.createElement("span");
-    badge.className = "roast-badge";
-    badge.textContent = brew.roastLevel;
-    header.appendChild(badge);
+  // The numbers you dial in by: dose to yield, ratio and time
+  const key = createSpan("card-key");
+  const doseText = formatGrams(brew.doseIn);
+  const yieldText = formatGrams(brew.doseOut);
+  const ratioText = formatRatio(brew.doseIn, brew.doseOut);
+  const keyParts = [
+    doseText !== "—" && yieldText !== "—" && `${doseText} → ${yieldText}`,
+    ratioText !== "—" && ratioText,
+    brew.extractionTime,
+  ].filter(Boolean);
+  keyParts.forEach((part, index) => {
+    if (index > 0) key.append(" · ");
+    key.appendChild(createSpan("card-key-part", part));
+  });
+  if (keyParts.length) toggle.appendChild(key);
+
+  if (!selectMode) {
+    const chevron = createSpan("card-chevron");
+    chevron.setAttribute("aria-hidden", "true");
+    toggle.appendChild(chevron);
+    // Read as one clear sentence rather than the run-together pieces
+    toggle.setAttribute(
+      "aria-label",
+      [
+        brewTitle(brew) || "Untitled brew",
+        brew.bean && brew.roastery,
+        time.textContent,
+        isRating(brew.rating) && `rated ${brew.rating} out of ${MAX_RATING}`,
+        doseText !== "—" && yieldText !== "—" && `${doseText} in, ${yieldText} out`,
+        ratioText !== "—" && `ratio ${ratioText}`,
+        brew.extractionTime && `time ${brew.extractionTime}`,
+      ]
+        .filter(Boolean)
+        .join(", ")
+    );
   }
-  card.appendChild(header);
-
-  // Brew details on the left, photos and videos (if any) on the right
-  const body = document.createElement("div");
-  body.className = "card-body";
-  const main = document.createElement("div");
-  main.className = "card-main";
-  body.appendChild(main);
-  card.appendChild(body);
+  heading.appendChild(toggle);
+  row.appendChild(heading);
+  card.appendChild(row);
 
   if (selectMode) {
     const checkbox = document.createElement("input");
@@ -1609,7 +1650,7 @@ const createBrewCard = (brew) => {
     checkbox.className = "card-select";
     checkbox.checked = selectedIds.has(brew.id);
     checkbox.setAttribute("aria-label", `Select ${brewTitle(brew) || "untitled"} brew`);
-    header.prepend(checkbox);
+    row.prepend(checkbox);
     card.classList.add("is-selectable");
     card.classList.toggle("is-selected", checkbox.checked);
 
@@ -1622,21 +1663,37 @@ const createBrewCard = (brew) => {
       checkbox.checked = !checkbox.checked;
       setBrewSelected(card, brew.id, checkbox.checked);
     });
+    // Selecting works on the summaries alone
+    return card;
   }
 
-  if (brew.media.length > 0) body.appendChild(createCardMedia(brew));
+  // -- Details, shown when the card is open
+  const details = document.createElement("div");
+  details.className = "card-details";
+  details.id = detailsId;
+  details.hidden = !isOpen;
 
   const gearParts = [
-    brew.machine,
-    brew.grinder,
+    showGear.machine && brew.machine,
+    showGear.grinder && brew.grinder,
     brew.grindSize != null && brew.grindSize !== "" && `Grind ${brew.grindSize}`,
   ].filter(Boolean);
-  if (gearParts.length) {
-    const gear = document.createElement("p");
-    gear.className = "card-gear";
-    gear.textContent = gearParts.join(" · ");
-    main.appendChild(gear);
+  if (brew.roastLevel || gearParts.length) {
+    const gearLine = document.createElement("p");
+    gearLine.className = "card-gear";
+    if (brew.roastLevel) gearLine.appendChild(createSpan("roast-badge", brew.roastLevel));
+    if (gearParts.length) gearLine.appendChild(createSpan("card-gear-text", gearParts.join(" · ")));
+    details.appendChild(gearLine);
   }
+
+  // Brew details on the left, photos and videos (if any) on the right
+  const body = document.createElement("div");
+  body.className = "card-body";
+  const main = document.createElement("div");
+  main.className = "card-main";
+  body.appendChild(main);
+  if (brew.media.length > 0) body.appendChild(createCardMedia(brew));
+  details.appendChild(body);
 
   const stats = document.createElement("dl");
   stats.className = "card-stats";
@@ -1677,7 +1734,17 @@ const createBrewCard = (brew) => {
   shareButton.setAttribute("aria-label", `Share ${label} brew as a picture`);
   deleteButton.setAttribute("aria-label", `Delete ${label} brew`);
   actions.append(editButton, shareButton, deleteButton);
-  if (!selectMode) card.appendChild(actions);
+  details.appendChild(actions);
+  card.appendChild(details);
+
+  toggle.addEventListener("click", () => {
+    const open = details.hidden;
+    details.hidden = !open;
+    toggle.setAttribute("aria-expanded", String(open));
+    card.classList.toggle("is-open", open);
+    if (open) openCardIds.add(brew.id);
+    else openCardIds.delete(brew.id);
+  });
 
   editButton.addEventListener("click", () => {
     if (editingCard) return; // one edit at a time
@@ -1723,6 +1790,8 @@ const EDIT_FIELDS = [
 // Swap a card's contents for an edit form
 const openEditor = (card, brew) => {
   editingCard = card;
+  // The edit form fills the whole card, with the card's own padding
+  card.classList.remove("is-compact", "is-open");
   card.replaceChildren();
 
   const editForm = document.createElement("form");
@@ -1939,8 +2008,10 @@ const renderCoffeeCard = () => {
     const emptyMessage = document.createElement("p");
     emptyMessage.className = "empty-state";
     if (brewLog.length === 0) {
-      emptyMessage.textContent =
-        "No brews yet. Pull your first shot and log it above.";
+      const logLink = document.createElement("a");
+      logLink.href = "#log";
+      logLink.textContent = "Log your first shot";
+      emptyMessage.append("No brews yet. ", logLink, " and it shows up here.");
     } else {
       const hasFilters =
         Boolean(activeFilters.roastLevel) || activeFilters.tags.length > 0;
@@ -1969,8 +2040,12 @@ const renderCoffeeCard = () => {
     return;
   }
 
+  // Machine and grinder go unsaid when every brew uses the same ones
+  const sharedByAll = (field) =>
+    brewLog.length > 1 && new Set(brewLog.map((brew) => textKey(brew[field]))).size === 1;
+  const showGear = { machine: !sharedByAll("machine"), grinder: !sharedByAll("grinder") };
   visibleBrews.forEach((brew) =>
-    brewLogContainer.appendChild(createBrewCard(brew))
+    brewLogContainer.appendChild(createBrewCard(brew, showGear))
   );
 };
 
@@ -2488,6 +2563,40 @@ const applyPreferences = (preferences) => {
   updateGrindHint();
 };
 
+// -------------------- BEANS & GEAR SUMMARY --------------------
+
+// Most shots reuse the same beans and gear. Once the roastery, machine and
+// grinder are filled in (from your last brew or a restored draft), the section
+// folds into a one-line summary with a Change button, so the form opens at The Shot.
+const setupFields = document.getElementById("setupFields");
+const setupSummary = document.getElementById("setupSummary");
+const setupSummaryBean = document.getElementById("setupSummaryBean");
+const setupSummaryGear = document.getElementById("setupSummaryGear");
+const setupChange = document.getElementById("setupChange");
+const SETUP_FIELDS = ["roastery", "bean", "roastLevel", "machine", "grinder"];
+
+const setSetupFolded = (folded) => {
+  setupSummary.hidden = !folded;
+  setupFields.hidden = folded;
+};
+
+const foldSetupIfFilled = () => {
+  const filled = [roastery, machine, grinder].every((input) => input.value.trim() !== "");
+  if (filled) {
+    setupSummaryBean.textContent = [roastery.value, bean.value, roastLevel.value]
+      .map((value) => value.trim())
+      .filter(Boolean)
+      .join(" · ");
+    setupSummaryGear.textContent = `${machine.value.trim()} · ${grinder.value.trim()}`;
+  }
+  setSetupFolded(filled);
+};
+
+setupChange.addEventListener("click", () => {
+  setSetupFolded(false);
+  roastery.focus();
+});
+
 // Reset form inputs, tags and timer
 const resetForm = () => {
   form.reset();
@@ -2534,6 +2643,8 @@ const saveCoffeeLog = async (event) => {
     errors.push({ field: "media", message: "Still processing your photos and videos. Try again in a moment." });
   }
   if (errors.length > 0) {
+    // A problem with the beans or gear has to be visible to be fixed
+    if (errors.some(({ field }) => SETUP_FIELDS.includes(field))) setSetupFolded(false);
     reportErrors(errors, (field) => formFields[field], statusArea);
     return;
   }
@@ -2583,8 +2694,14 @@ const saveCoffeeLog = async (event) => {
   renderCoffeeCard();
   resetForm();
   applyPreferences(lastUsed);
+  foldSetupIfFilled();
   clearDraft();
   setStatus(statusArea, "success", "Brew saved.");
+  // The list lives on the Brews tab now, so point there
+  const brewsLink = document.createElement("a");
+  brewsLink.href = "#brews";
+  brewsLink.textContent = "See it in Brews";
+  statusArea.querySelector(".status")?.append(" ", brewsLink);
 };
 
 // -------------------- EXPORT / IMPORT --------------------
@@ -3216,6 +3333,7 @@ const loadSavedBrewsFromLocalStorage = () => {
   if (restoreDraft()) {
     setStatus(statusArea, "success", "Picked up where you left off.");
   }
+  foldSetupIfFilled();
 };
 
 // Load brews from local storage

@@ -14,7 +14,9 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
   - Roastery and bean (the bean is optional), roast level, machine, grinder, grind size
   - Roastery, bean, machine and grinder are type-or-pick dropdowns fed by your **Saved** lists; type anything new and it joins the list once the brew is saved
   - Picking a roastery narrows the bean dropdown to that roastery's beans
-  - Dose in/out (grams) with a live brew ratio preview
+  - Dose in/out (grams) with a live brew ratio, shown next to the yield
+  - Once your usual roastery, machine and grinder are filled in from your last brew, **Beans & Gear** folds into a one-line summary with a **Change** button, so the form opens at **The Shot**. It opens again by itself if one of those fields needs fixing
+  - After saving, the message links to the new brew on the **Brews** tab
   - Optional 1 to 5 star shot rating
   - Tasting notes with autocomplete suggestions
   - Additional observations
@@ -30,8 +32,13 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
   - Add several at once; photos are resized and compressed in the browser before saving
   - Videos are kept as recorded, up to 100 MB each, with a thumbnail taken from the clip
   - On phones and tablets, **Take photo** and **Record video** buttons open the rear camera directly
-  - The first one is shown on the right-hand side of each card; tap it to browse them all full size
+  - The first one is shown on the right-hand side of an open brew card; tap it to browse them all full size
   - Add or remove photos and videos while editing a brew
+
+- **Your Brews**
+  - A **Brews** tab lists every brew as a short card: bean (or roastery), stars, roastery and date, and dose → yield, ratio and time
+  - Tap a card to open it in place: roast, grind, the dose, yield, ratio and time tiles, tasting notes, observations, photos, and the **Edit**, **Share** and **Delete** buttons. Open cards stay open after an edit
+  - The machine and grinder are left off the cards while every brew uses the same ones
 
 - **Edit & Delete Saved Brews**
   - Inline editing with the same validation as the main form
@@ -45,7 +52,7 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
   - Tasting notes that only one brew has are emphasised
   - Each brew's photo shows in its column heading. Esc, the close button or a tap outside closes it, and your selection stays
 - **Share a Brew as a Picture**
-  - Every brew card has a **Share** button that makes a square 1080 × 1080 picture: your photo on top (the coffee cup if there isn't one) and the recipe underneath
+  - Every open brew card has a **Share** button that makes a square 1080 × 1080 picture: your photo on top (the coffee cup if there isn't one) and the recipe underneath
   - It shows bean and roastery, stars, dose, yield, ratio and time, your gear, up to four tasting notes and the date
   - On phones it opens the share sheet so you can post it straight away; elsewhere it downloads a PNG
   - The picture is redrawn from scratch, so hidden photo details such as the location it was taken at are not included
@@ -59,7 +66,7 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
   - Collapsible filter panel
 
 - **Insights**
-  - A **Log | Insights** switch under the title; the back button works between them
+  - Four tabs under the title, **Log | Brews | Insights | Saved**; the back button works between them
   - **Rating over time**: every rated shot plus a rolling average of the last 5
   - **Time vs rating**: see which extraction times earn your best ratings, with a marker at the typical time of your 4 to 5 star shots
   - Filter the two rating charts by bean and by period (30 days, 90 days, a year, or all time)
@@ -67,7 +74,7 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
   - Charts are drawn in the browser with no libraries, and follow light and dark mode
 
 - **Saved Beans & Gear**
-  - A **Saved** tab next to Log and Insights holds the beans, grinders and machines that fill your dropdowns, one list at a time: switch between **Beans | Grinders | Machines** at the top. Add the ones you use often before your first shot, then **rename**, **edit** or **delete** them any time
+  - A **Saved** tab next to Log, Brews and Insights holds the beans, grinders and machines that fill your dropdowns, one list at a time: switch between **Beans | Grinders | Machines** at the top. Add the ones you use often before your first shot, then **rename**, **edit** or **delete** them any time
   - **Beans** are a list of roasteries, each showing its average and best rating (for example `avg 4.3★ · best 5★`); tap one to open it and see its beans listed under it, one per line, each with its own average and best rating. Only rated brews count. Tap a bean to rename or delete it; **Rename roastery** and **Delete roastery** sit at the bottom of the open roastery. One box at the top adds a roastery and, optionally, a bean under it
   - **Grinders and machines** are one line each with a short summary and a red **Due** badge when a reminder is due; tap a line to see its scale and reminders, or to edit or delete it
   - Logging a brew saves its roastery, bean, machine and grinder automatically; editing an old brew only adds a name you actually changed, so something you deleted doesn't creep back
@@ -135,7 +142,7 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
 ├── styles.css            # Theme, layout, and component styles
 ├── app.js                # App logic and event handling
 ├── safety.js             # Screen wake lock, persistent storage, service worker and update bar
-├── insights.js           # Insights page: calculations, SVG charts and the Log/Insights tabs
+├── insights.js           # Insights page: calculations, SVG charts and the view tabs
 ├── combobox.js           # Type-or-pick dropdown used for roastery, bean, machine and grinder
 ├── beans.js              # Saved roasteries and beans: data and sums (add, rename, merge, delete)
 ├── gear.js               # Saved machines and grinders: grind scales, reminders, what is due

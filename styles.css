@@ -10,7 +10,7 @@
   --surface-sunken: #f3e8da;
   --card-border: #e6d6c3;
   --text-color: #2e211a;
-  --text-muted: #7c6857;
+  --text-muted: #796555;
 
   --espresso: #2f1d14;
   --espresso-2: #4a2c1d;
@@ -18,11 +18,11 @@
   --accent-color: #8a5a3b;
   --button-hover: #6d4329;
   --on-accent: #ffffff;
-  --caramel: #c8894a;
-  --focus-ring: rgba(200, 137, 74, 0.4);
+  --caramel: #c58341;
+  --focus-ring: #b87838;
 
   --input-bg: #fffdf9;
-  --input-border: #d9c6b0;
+  --input-border: #968270;
 
   --danger: #a8432f;
   --danger-hover: #8a3424;
@@ -61,10 +61,10 @@
   --button-hover: #e2ae7a;
   --on-accent: #1d130d;
   --caramel: #e0a86f;
-  --focus-ring: rgba(224, 168, 111, 0.35);
+  --focus-ring: #e0a86f;
 
   --input-bg: #19130f;
-  --input-border: #4a382b;
+  --input-border: #746151;
 
   --danger: #e07a62;
   --danger-hover: #ea927d;
@@ -76,7 +76,7 @@
   --on-status: #1d130d;
 
   --roast-light: #c9a27b;
-  --roast-medium: #a26b45;
+  --roast-medium: #a16a45;
   --roast-dark: #6b442f;
 
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
@@ -235,6 +235,47 @@ textarea {
   grid-column: 1 / -1;
 }
 
+.form-grid[hidden],
+.setup-summary[hidden] {
+  display: none;
+}
+
+/* Beans & Gear folded into one summary when your usual setup is filled in */
+.setup-summary {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1.1rem;
+  padding: 0.85rem 1rem;
+  background-color: var(--surface-sunken);
+  border-radius: var(--radius-sm);
+}
+
+.setup-summary-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.setup-summary-bean,
+.setup-summary-gear {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.setup-summary-bean {
+  font-weight: 600;
+}
+
+.setup-summary-gear {
+  margin-top: 0.15rem;
+  font-size: 0.88rem;
+  color: var(--text-muted);
+}
+
+.setup-summary .library-btn {
+  flex-shrink: 0;
+}
+
 .input-group {
   margin-bottom: 1.1rem;
 }
@@ -280,7 +321,7 @@ textarea {
 
 ::placeholder {
   color: var(--text-muted);
-  opacity: 0.75;
+  opacity: 1;
 }
 
 textarea {
@@ -343,6 +384,12 @@ textarea {
   color: var(--success);
   background-color: var(--success-bg);
   border-color: var(--success);
+}
+
+/* A link in a message, such as "See it in Brews" after saving */
+.status a {
+  font-weight: 600;
+  color: inherit;
 }
 
 .status-info {
@@ -470,18 +517,16 @@ textarea {
   flex: 1;
 }
 
+/* Worked out from dose and yield, so it reads as a value, not a field. Its
+   height matches the yield input beside it. */
 .ratio-preview {
   display: flex;
   align-items: center;
   min-height: 2.85rem;
-  padding: 0 0.8rem;
   font-size: 1.15rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--accent-color);
-  background-color: var(--surface-sunken);
-  border: 1px dashed var(--input-border);
-  border-radius: var(--radius-sm);
 }
 
 /* -------------------- BUTTONS -------------------- */
@@ -631,10 +676,6 @@ textarea {
 }
 
 /* -------------------- FILTERS -------------------- */
-.cards-section {
-  margin-top: 3rem;
-}
-
 .library-bar {
   display: flex;
   flex-wrap: wrap;
@@ -865,25 +906,124 @@ textarea {
   --roast: var(--roast-dark);
 }
 
-.card-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
+/* A card is a short summary (title, stars, roastery and date, the key numbers)
+   that opens in place to the full brew. The summary is the button. */
+.brew-card.is-compact {
+  padding: 0;
 }
 
-.brew-card h3 {
+.card-summary-row {
+  display: flex;
+  align-items: center;
+}
+
+.card-summary-row .card-select {
+  margin-left: 1.25rem;
+}
+
+.card-heading {
+  flex: 1;
+  min-width: 0;
   margin: 0;
-  font-size: 1.35rem;
+  font-size: 1rem;
+}
+
+.card-toggle {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    "title rating chevron"
+    "sub sub chevron"
+    "key key chevron";
+  align-items: center;
+  column-gap: 0.75rem;
+  width: 100%;
+  padding: 1rem 1.25rem;
+  font-family: var(--font-body);
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.35;
+  text-align: left;
+  color: var(--text-color);
+  background: none;
+  border: 0;
+  border-radius: var(--radius);
+}
+
+button.card-toggle {
+  cursor: pointer;
+}
+
+button.card-toggle:focus-visible {
+  outline-offset: -3px;
+}
+
+.card-title {
+  grid-area: title;
+  font-family: var(--font-display);
+  font-size: 1.2rem;
   font-weight: 600;
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
 
-.card-date {
-  margin: 0.15rem 0 0;
-  font-size: 0.8rem;
+.card-toggle .card-rating {
+  grid-area: rating;
+  white-space: nowrap;
+}
+
+.card-sub {
+  grid-area: sub;
+  margin-top: 0.15rem;
+  font-size: 0.85rem;
   color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+/* Wrap between the parts, never inside a date or a number */
+.card-sub time,
+.card-key-part {
+  white-space: nowrap;
+}
+
+.card-key {
+  grid-area: key;
+  margin-top: 0.35rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-color);
+}
+
+/* Points right while closed and down when open, like the Saved rows */
+.card-chevron {
+  grid-area: chevron;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin: 0 0.2rem 0 0.25rem;
+  border-right: 2px solid var(--text-muted);
+  border-bottom: 2px solid var(--text-muted);
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+}
+
+.brew-card.is-open .card-chevron {
+  transform: rotate(45deg);
+}
+
+/* Open, the stat tiles below give the same numbers */
+.brew-card.is-open .card-key {
+  display: none;
+}
+
+.card-details {
+  margin: 0 1.25rem;
+  padding: 0.9rem 0 1.1rem;
+  border-top: 1px solid var(--card-border);
+}
+
+.card-details[hidden] {
+  display: none;
 }
 
 .roast-badge {
@@ -903,7 +1043,11 @@ textarea {
 }
 
 .card-gear {
-  margin: 0.6rem 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+  margin: 0;
   font-size: 0.9rem;
   color: var(--text-muted);
   overflow-wrap: anywhere;
@@ -1076,7 +1220,7 @@ textarea {
   font-size: 1.85rem;
   font-weight: 400;
   line-height: 1;
-  color: var(--input-border);
+  color: var(--card-border);
   cursor: pointer;
   transition: color 0.15s ease, transform 0.1s ease;
 }
@@ -1100,7 +1244,7 @@ textarea {
 /* Preview a rating on hover; touch screens skip this so a tap doesn't stick */
 @media (hover: hover) {
   .star-rating:has(.star:hover) .star {
-    color: var(--input-border);
+    color: var(--card-border);
   }
 
   .star-rating:has(.star:hover) .star:hover,
@@ -1129,7 +1273,6 @@ textarea {
 }
 
 .card-rating {
-  margin-left: 0.5rem;
   font-size: 0.9rem;
   letter-spacing: 0.05em;
   color: var(--caramel);
@@ -1360,11 +1503,6 @@ textarea {
 }
 
 /* Cover photo or video on the right of a saved brew card */
-.card-heading {
-  flex: 1;
-  min-width: 0;
-}
-
 .card-body {
   display: flex;
   align-items: flex-start;
@@ -1381,7 +1519,7 @@ textarea {
   flex-shrink: 0;
   width: 160px;
   height: 160px;
-  margin-top: 0.6rem;
+  margin-top: 1rem;
   padding: 0;
   overflow: hidden;
   background-color: var(--surface-sunken);
@@ -1793,11 +1931,7 @@ textarea {
 }
 
 .card-roastery {
-  margin: 0.1rem 0 0;
-  font-size: 0.92rem;
   font-weight: 500;
-  color: var(--text-muted);
-  overflow-wrap: anywhere;
 }
 
 /* -------------------- VIEW TABS -------------------- */
@@ -2052,6 +2186,18 @@ h2[tabindex="-1"]:focus {
     justify-content: flex-start;
   }
 
+  /* Four tabs share the width evenly, so they fit the narrowest phones */
+  .view-tabs {
+    gap: 0;
+    padding: 0 0.5rem;
+  }
+
+  .view-tab {
+    flex: 1;
+    padding-inline: 0.25rem;
+    text-align: center;
+  }
+
   .brand-mark {
     font-size: 1.35rem;
   }
@@ -2063,6 +2209,12 @@ h2[tabindex="-1"]:focus {
   .form-grid,
   .filter-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Short numbers (grind and dose, yield and ratio) still fit side by side */
+  .form-grid-pairs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 0.85rem;
   }
 
   .timer {
@@ -2083,6 +2235,18 @@ h2[tabindex="-1"]:focus {
 
   .brew-card {
     padding: 1.1rem 1.1rem 1rem;
+  }
+
+  .card-toggle {
+    padding: 0.9rem 1rem;
+  }
+
+  .card-details {
+    margin: 0 1rem;
+  }
+
+  .card-summary-row .card-select {
+    margin-left: 1rem;
   }
 
   .card-stats {
@@ -2254,7 +2418,7 @@ a.library-btn {
 }
 
 .saved-tab:focus-visible {
-  outline: 2px solid var(--caramel);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -2358,7 +2522,7 @@ a.library-btn {
 }
 
 .bean-toggle:focus-visible {
-  outline: 2px solid var(--caramel);
+  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 
@@ -2462,7 +2626,7 @@ a.library-btn {
 }
 
 .saved-row-toggle:focus-visible {
-  outline: 2px solid var(--caramel);
+  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 
