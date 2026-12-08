@@ -3,7 +3,7 @@
 // page; photo thumbnails are looked up through a function the page supplies.
 //
 //   comparison.rows(older, newer)                   -> the rows, for drawing or testing
-//   comparison.render(older, newer, { getThumbnailUrl }) -> an element to put in a dialog
+//   comparison.render(older, newer, { getThumbnailUrl, formatDate }) -> an element to put in a dialog
 //
 // The older brew goes on the left and the newer on the right, so a change
 // reads as "what changed since".
@@ -38,9 +38,9 @@ const comparison = (() => {
   };
 
   // kind: text | number | list. For numbers, `digits` is how many decimals are
-  // shown and compared (the form accepts any decimal, so grams, grind and time
-  // keep two; the ratio is shown to one, as on the brew cards), `format` writes
-  // the value and `deltaUnit` follows a change.
+  // shown and compared (the form accepts any decimal, so grams and grind keep
+  // two; time and the ratio are shown to one, as everywhere else in the app),
+  // `format` writes the value and `deltaUnit` follows a change.
   const FIELDS = [
     { label: "Roastery", kind: "text", read: text("roastery") },
     { label: "Bean", kind: "text", read: text("bean"), hideWhenBothEmpty: true },
@@ -48,10 +48,10 @@ const comparison = (() => {
     { label: "Machine", kind: "text", read: text("machine") },
     { label: "Grinder", kind: "text", read: text("grinder") },
     { label: "Grind size", kind: "number", read: number("grindSize"), digits: 2, format: (v) => plain(v, 2) },
-    { label: "Dose in", kind: "number", read: number("doseIn"), digits: 2, format: (v) => `${plain(v, 2)} g`, deltaUnit: " g" },
+    { label: "Dose", kind: "number", read: number("doseIn"), digits: 2, format: (v) => `${plain(v, 2)} g`, deltaUnit: " g" },
     { label: "Yield", kind: "number", read: number("doseOut"), digits: 2, format: (v) => `${plain(v, 2)} g`, deltaUnit: " g" },
     { label: "Ratio", kind: "number", read: ratio, digits: 1, format: (v) => `1:${v.toFixed(1)}` },
-    { label: "Time", kind: "number", read: (brew) => toSeconds(brew.extractionTime), digits: 2, format: (v) => `${plain(v, 2)} s`, deltaUnit: " s" },
+    { label: "Time", kind: "number", read: (brew) => toSeconds(brew.extractionTime), digits: 1, format: (v) => `${v.toFixed(1)} s`, deltaUnit: " s" },
     {
       label: "Rating",
       kind: "number",
@@ -125,7 +125,7 @@ const comparison = (() => {
 
   const hidden = (content) => el("span", "visually-hidden", content);
 
-  const headCell = (brew, which, getThumbnailUrl) => {
+  const headCell = (brew, which, getThumbnailUrl, formatDate) => {
     const cell = el("th", "compare-head");
     cell.scope = "col";
     cell.append(el("span", "compare-which", which));
@@ -147,7 +147,7 @@ const comparison = (() => {
       el(
         "span",
         "compare-sub",
-        new Date(brew.id).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+        formatDate(brew.id)
       )
     );
     if (Number.isInteger(brew.rating) && brew.rating >= 1) {
@@ -186,7 +186,14 @@ const comparison = (() => {
     return cell;
   };
 
-  const render = (older, newer, { getThumbnailUrl = () => null } = {}) => {
+  const render = (
+    older,
+    newer,
+    {
+      getThumbnailUrl = () => null,
+      formatDate = (ms) => new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }),
+    } = {}
+  ) => {
     const wrapper = el("div", "compare-scroll");
     const table = el("table", "compare-table");
     table.append(el("caption", "visually-hidden", "Two brews compared, the older on the left and the newer on the right"));
@@ -195,7 +202,7 @@ const comparison = (() => {
     const headRow = el("tr");
     const corner = el("td", "compare-corner");
     corner.append(hidden("Field"));
-    headRow.append(corner, headCell(older, "Older", getThumbnailUrl), headCell(newer, "Newer", getThumbnailUrl));
+    headRow.append(corner, headCell(older, "Older", getThumbnailUrl, formatDate), headCell(newer, "Newer", getThumbnailUrl, formatDate));
     head.append(headRow);
 
     const body = el("tbody");

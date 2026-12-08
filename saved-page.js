@@ -208,20 +208,23 @@ const savedPage = (() => {
     return item;
   };
 
-  // A box to save a grinder or machine before you have logged a brew with it
+  // The same examples as the Log form's Machine and Grinder boxes
+  const ADD_EXAMPLES = { grinders: "e.g. Fellow Opus", machines: "e.g. Breville Barista Express" };
+
+  // A box to save a grinder or machine before you have logged a brew with it.
+  // Its label shows above it, as on the Beans box.
   const addForm = (group) => {
     const form = el("form", "saved-add saved-add-gear");
     form.noValidate = true;
-    const label = el("label", "visually-hidden", `Add a ${group.singular}`);
     const input = el("input");
     input.type = "text";
     input.id = `gear-add-${group.kind}`;
     input.maxLength = gear.MAX_NAME;
-    input.placeholder = `Add a ${group.singular}`;
-    label.htmlFor = input.id;
+    input.placeholder = ADD_EXAMPLES[group.kind];
+    const labelText = group.singular[0].toUpperCase() + group.singular.slice(1);
     const add = el("button", "library-btn saved-add-btn", "Add");
     add.type = "submit";
-    form.append(label, input, add);
+    form.append(field(labelText, input), add);
 
     form.addEventListener("submit", (event) => {
       event.preventDefault();

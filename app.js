@@ -497,6 +497,44 @@ const formatRatio = (dose, yieldGrams) => {
   return `1:${(y / d).toFixed(1)}`;
 };
 
+// -------------------- TIMES AND DATES --------------------
+
+// Every shot time the app shows reads like "29.4 s". The form and the saved
+// brew keep the "00:29.40" the timer writes.
+const formatSeconds = (seconds) => `${seconds.toFixed(1)} s`;
+
+// "29.4 s" from a saved "00:29.40", or null when there's no usable time
+const formatShotTime = (value) => {
+  const ms = parseTime(String(value ?? ""));
+  return ms === null ? null : formatSeconds(ms / 1000);
+};
+
+// When a brew was made, short enough to stay on one line on a phone:
+// "Today 12:05 PM", "Yesterday 9:30 AM", "Thu 7:15 AM" within the week,
+// then "Dec 4", or "Dec 4, 2025" in an earlier year.
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const formatBrewDate = (ms, now = new Date()) => {
+  const date = new Date(ms);
+  const dayStart = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  // Rounded, so a day with a clock change still counts as one day
+  const daysAgo = Math.round((dayStart(now) - dayStart(date)) / MS_PER_DAY);
+  const time = date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  if (daysAgo === 0) return `Today ${time}`;
+  if (daysAgo === 1) return `Yesterday ${time}`;
+  if (daysAgo > 1 && daysAgo < 7) {
+    return `${date.toLocaleDateString(undefined, { weekday: "short" })} ${time}`;
+  }
+  return date.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    ...(date.getFullYear() !== now.getFullYear() && { year: "numeric" }),
+  });
+};
+
+// The full date and time, for a tooltip behind the short one
+const formatFullDate = (ms) =>
+  new Date(ms).toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" });
+
 const updateRatioPreview = () => {
   ratioPreview.textContent = formatRatio(doseIn.value, doseOut.value);
 };
@@ -1549,18 +1587,18 @@ const createBrewCard = (brew, showGear = { machine: true, grinder: true }) => {
   toggle.appendChild(createSpan("card-title", brewTitle(brew) || "Untitled brew"));
   if (isRating(brew.rating)) toggle.appendChild(createRatingStars(brew.rating));
 
-  // Roastery (when the bean is the title) and when it was brewed
+  // Roast, roastery (when the bean is the title) and when it was brewed. The
+  // roast badge is the card's one roast marker.
   const sub = createSpan("card-sub");
+  if (brew.roastLevel) sub.appendChild(createSpan("roast-badge", brew.roastLevel));
   if (brew.bean && brew.roastery) {
     sub.append(createSpan("card-roastery", brew.roastery), " · ");
   }
   const time = document.createElement("time");
   const brewedAt = new Date(brew.id);
   time.dateTime = brewedAt.toISOString();
-  time.textContent = brewedAt.toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
+  time.textContent = formatBrewDate(brew.id);
+  time.title = formatFullDate(brew.id);
   sub.appendChild(time);
   toggle.appendChild(sub);
 
@@ -1569,10 +1607,11 @@ const createBrewCard = (brew, showGear = { machine: true, grinder: true }) => {
   const doseText = formatGrams(brew.doseIn);
   const yieldText = formatGrams(brew.doseOut);
   const ratioText = formatRatio(brew.doseIn, brew.doseOut);
+  const timeText = formatShotTime(brew.extractionTime);
   const keyParts = [
     doseText !== "—" && yieldText !== "—" && `${doseText} → ${yieldText}`,
     ratioText !== "—" && ratioText,
-    brew.extractionTime,
+    timeText,
   ].filter(Boolean);
   keyParts.forEach((part, index) => {
     if (index > 0) key.append(" · ");
@@ -1589,12 +1628,13 @@ const createBrewCard = (brew, showGear = { machine: true, grinder: true }) => {
       "aria-label",
       [
         brewTitle(brew) || "Untitled brew",
+        brew.roastLevel && `${brew.roastLevel} roast`,
         brew.bean && brew.roastery,
         time.textContent,
         isRating(brew.rating) && `rated ${brew.rating} out of ${MAX_RATING}`,
-        doseText !== "—" && yieldText !== "—" && `${doseText} in, ${yieldText} out`,
+        doseText !== "—" && yieldText !== "—" && `dose ${doseText}, yield ${yieldText}`,
         ratioText !== "—" && `ratio ${ratioText}`,
-        brew.extractionTime && `time ${brew.extractionTime}`,
+        timeText && `time ${timeText.replace(" s", " seconds")}`,
       ]
         .filter(Boolean)
         .join(", ")
@@ -1638,11 +1678,10 @@ const createBrewCard = (brew, showGear = { machine: true, grinder: true }) => {
     showGear.grinder && brew.grinder,
     brew.grindSize != null && brew.grindSize !== "" && `Grind ${brew.grindSize}`,
   ].filter(Boolean);
-  if (brew.roastLevel || gearParts.length) {
+  if (gearParts.length) {
     const gearLine = document.createElement("p");
     gearLine.className = "card-gear";
-    if (brew.roastLevel) gearLine.appendChild(createSpan("roast-badge", brew.roastLevel));
-    if (gearParts.length) gearLine.appendChild(createSpan("card-gear-text", gearParts.join(" · ")));
+    gearLine.appendChild(createSpan("card-gear-text", gearParts.join(" · ")));
     details.appendChild(gearLine);
   }
 
@@ -1661,7 +1700,7 @@ const createBrewCard = (brew, showGear = { machine: true, grinder: true }) => {
     createStat("Dose", formatGrams(brew.doseIn)),
     createStat("Yield", formatGrams(brew.doseOut)),
     createStat("Ratio", formatRatio(brew.doseIn, brew.doseOut)),
-    createStat("Time", brew.extractionTime || "—")
+    createStat("Time", timeText ?? "—")
   );
   main.appendChild(stats);
 
@@ -1724,7 +1763,7 @@ const EDIT_FIELDS = [
   { name: "machine", label: "Machine", type: "text", maxLength: MAX_TEXT },
   { name: "grinder", label: "Grinder", type: "text", maxLength: MAX_TEXT },
   { name: "grindSize", label: "Grind size", type: "number" },
-  { name: "doseIn", label: "Dose in (g)", type: "number" },
+  { name: "doseIn", label: "Dose (g)", type: "number" },
   { name: "doseOut", label: "Yield (g)", type: "number" },
   {
     name: "extractionTime",
@@ -2029,7 +2068,7 @@ const updateBulkBar = (shown = getVisibleBrews().length) => {
   bulkDeleteButton.disabled = count === 0;
   bulkDeleteButton.textContent = count > 0 ? `Delete (${count})` : "Delete";
   bulkCsvButton.disabled = count === 0;
-  bulkCsvButton.textContent = count > 0 ? `CSV (${count})` : "CSV";
+  bulkCsvButton.textContent = count > 0 ? `Download CSV (${count})` : "Download CSV";
   bulkCompareButton.disabled = count !== 2; // a comparison needs exactly two
   selectAll.disabled = shown === 0;
   selectAll.checked = shown > 0 && count === shown;
@@ -2898,14 +2937,14 @@ const finishBackup = (brews, startedAt) => {
   updateBackupBanner();
 
   const media = brews.flatMap((brew) => brew.media);
-  let message = `Exported ${brews.length} brew${brews.length === 1 ? "" : "s"}`;
+  let message = `Backed up ${brews.length} brew${brews.length === 1 ? "" : "s"}`;
   if (media.length > 0) message += ` with ${formatMediaCount(media)}`;
   setStatus(libraryStatus, "success", `${message}.`);
 };
 
 const exportBrews = async () => {
   if (brewLog.length === 0) {
-    setStatus(libraryStatus, "error", "No brews to export yet.");
+    setStatus(libraryStatus, "error", "No brews to back up yet.");
     return;
   }
 
@@ -2938,7 +2977,7 @@ const exportBrews = async () => {
 // be imported back, so it never counts towards the backup reminder.
 const exportCsv = async (brews, { selectedOnly = false } = {}) => {
   if (brews.length === 0) {
-    setStatus(libraryStatus, "error", "No brews to export yet.");
+    setStatus(libraryStatus, "error", "No brews to download yet.");
     return;
   }
 
@@ -2952,7 +2991,7 @@ const exportCsv = async (brews, { selectedOnly = false } = {}) => {
       title: "Espresso++ brews",
       readyMessage: "Your spreadsheet is ready.",
       buttonLabel: "Save CSV",
-      onDone: () => setStatus(libraryStatus, "success", `Exported ${count} to CSV.`),
+      onDone: () => setStatus(libraryStatus, "success", `Saved ${count} as a CSV file.`),
     });
   } catch {
     setStatus(libraryStatus, "error", "Couldn't create the CSV file.");
@@ -2978,7 +3017,7 @@ const toCardData = (brew) => {
       { label: "Dose", value: formatGrams(brew.doseIn) },
       { label: "Yield", value: formatGrams(brew.doseOut) },
       { label: "Ratio", value: formatRatio(brew.doseIn, brew.doseOut) },
-      { label: "Time", value: seconds === null ? "—" : `${(seconds / 1000).toFixed(1)} s` },
+      { label: "Time", value: seconds === null ? "—" : formatSeconds(seconds / 1000) },
     ],
     gear: gear.join(" · "),
     notes: brew.tasteNotes,
@@ -3032,6 +3071,7 @@ const openComparison = () => {
   const [older, newer] = picked.sort((a, b) => a.id - b.id);
   compareBody.replaceChildren(
     comparison.render(older, newer, {
+      formatDate: formatBrewDate,
       getThumbnailUrl: (brew) =>
         brew.media[0] ? loadMediaUrl(thumbnailKey(brew.media[0])) : null,
     })
@@ -3120,7 +3160,7 @@ const importedMedia = async (entry, files) => {
 const importBrews = async (file) => {
   const zipped = await isZip(file).catch(() => false);
   if (!zipped && file.size > MAX_JSON_IMPORT_BYTES) {
-    setStatus(libraryStatus, "error", "That file is too large to be a brew export.");
+    setStatus(libraryStatus, "error", "That file is too large to be an Espresso++ backup.");
     return;
   }
 
@@ -3148,7 +3188,7 @@ const importBrews = async (file) => {
       incomingBeans = beans.normalize(data.beans);
     }
   } catch {
-    setStatus(libraryStatus, "error", "That file isn't a valid brew export.");
+    setStatus(libraryStatus, "error", "That file isn't an Espresso++ backup.");
     return;
   }
 
@@ -3180,7 +3220,7 @@ const importBrews = async (file) => {
 
   if (added.length === 0 && savedAdded > 0) {
     if (commitSaved(savedUpdate(gearMerge.store, beansMerge.store))) {
-      let message = `Imported ${savedText}. No new brews.`;
+      let message = `Restored ${savedText}. No new brews.`;
       if (invalid > 0) message += ` Skipped ${invalid} that ${invalid === 1 ? "wasn't" : "weren't"} valid.`;
       setStatus(libraryStatus, "success", message);
     } else {
@@ -3191,15 +3231,15 @@ const importBrews = async (file) => {
 
   if (added.length === 0) {
     const reason = invalid > 0
-      ? "That file has no valid brews to import."
-      : "Nothing new to import. Those brews are already saved.";
+      ? "That file has no valid brews to restore."
+      : "Nothing new to restore. Those brews are already saved.";
     setStatus(libraryStatus, "error", reason);
     return;
   }
 
   // Store photos and videos first; any that can't be stored are left off their brew
   importButton.disabled = true;
-  setStatus(libraryStatus, "info", "Importing…");
+  setStatus(libraryStatus, "info", "Restoring…");
   const stored = [];
   for (const brew of added) {
     for (const item of await importedMedia(sourceFor.get(brew.id), files)) {
@@ -3238,7 +3278,7 @@ const importBrews = async (file) => {
   const update = savedUpdate(nextGear, nextBeans);
   const listsSaved = Object.keys(update).length === 0 || commitSaved(update);
   renderCoffeeCard();
-  let message = `Imported ${added.length} brew${added.length === 1 ? "" : "s"}`;
+  let message = `Restored ${added.length} brew${added.length === 1 ? "" : "s"}`;
   if (stored.length > 0) message += ` with ${formatMediaCount(stored)}`;
   if (savedAdded > 0 && listsSaved) message += ` and ${savedText}`;
   message += ".";
@@ -3273,6 +3313,44 @@ backupLaterButton.addEventListener("click", () => {
   updateBackupBanner();
 });
 importButton.addEventListener("click", () => importFile.click());
+
+// -------------------- DATA MENU --------------------
+
+// Back up, Restore and Download CSV sit behind one Data button. It's a
+// disclosure: the button shows and hides them, and Tab moves through them.
+const dataMenu = document.getElementById("dataMenu");
+const dataMenuButton = document.getElementById("dataMenuButton");
+const dataMenuWrap = dataMenuButton.parentElement;
+
+const setDataMenuOpen = (open) => {
+  dataMenu.hidden = !open;
+  dataMenuButton.setAttribute("aria-expanded", String(open));
+};
+
+dataMenuButton.addEventListener("click", () => setDataMenuOpen(dataMenu.hidden));
+
+// Picking an item closes the menu after the item has started; focus goes
+// back to Data so it isn't lost with the hidden item
+dataMenu.addEventListener("click", (event) => {
+  if (!event.target.closest("button")) return;
+  setDataMenuOpen(false);
+  dataMenuButton.focus();
+});
+
+dataMenuWrap.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || dataMenu.hidden) return;
+  event.preventDefault();
+  setDataMenuOpen(false);
+  dataMenuButton.focus();
+});
+
+// A click anywhere else, or tabbing past the last item, closes it
+document.addEventListener("click", (event) => {
+  if (!dataMenu.hidden && !dataMenuWrap.contains(event.target)) setDataMenuOpen(false);
+});
+dataMenuWrap.addEventListener("focusout", (event) => {
+  if (event.relatedTarget && !dataMenuWrap.contains(event.relatedTarget)) setDataMenuOpen(false);
+});
 importFile.addEventListener("change", async () => {
   const [file] = importFile.files;
   if (file) await importBrews(file);

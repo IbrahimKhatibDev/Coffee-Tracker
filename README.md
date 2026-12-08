@@ -14,7 +14,7 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
   - Roastery and bean (the bean is optional), roast level, machine, grinder, grind size
   - Roastery, bean, machine and grinder are type-or-pick dropdowns fed by your **Saved** lists; type anything new and it joins the list once the brew is saved
   - Picking a roastery narrows the bean dropdown to that roastery's beans
-  - Dose in/out (grams) with a live brew ratio, shown next to the yield
+  - Dose and yield (grams) with a live brew ratio, shown next to the yield
   - Once your usual roastery, machine and grinder are filled in from your last brew, **Beans & Gear** folds into a one-line summary with a **Change** button, so the form opens at **The Shot**. It opens again by itself if one of those fields needs fixing
   - After saving, the message links to the new brew on the **Brews** tab
   - Optional 1 to 5 star shot rating
@@ -36,9 +36,12 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
   - Add or remove photos and videos while editing a brew
 
 - **Your Brews**
-  - A **Brews** tab lists every brew as a short card: bean (or roastery), stars, roastery and date, and dose → yield, ratio and time
-  - Tap a card to open it in place: roast, grind, the dose, yield, ratio and time tiles, tasting notes, observations, photos, and the **Edit**, **Share** and **Delete** buttons. Open cards stay open after an edit
+  - A **Brews** tab lists every brew as a short card: bean (or roastery), stars, a roast badge, roastery and date, and dose → yield, ratio and time
+  - Dates are short so they stay on one line on a phone: `Today 8:05 AM`, `Yesterday 9:05 AM`, `Fri 12:05 PM` within the week, then `Nov 27` (with the year for earlier years). Hover a date for the full one
+  - Times read the same everywhere in the app, such as `29.4 s`; the timer and the edit form keep the `00:29.40` you type
+  - Tap a card to open it in place: grind, the dose, yield, ratio and time tiles, tasting notes, observations, photos, and the **Edit**, **Share** and **Delete** buttons. Open cards stay open after an edit
   - The machine and grinder are left off the cards while every brew uses the same ones
+  - On wide screens (1024px and up) the cards sit in two columns
 
 - **Edit & Delete Saved Brews**
   - Inline editing with the same validation as the main form
@@ -66,10 +69,12 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
 
 - **Insights**
   - Four tabs under the title, **Log | Brews | Insights | Saved**; the back button works between them
+  - Pick a bean and a period (30 days, 90 days, a year, or all time) at the top; they apply to everything on the page
+  - It opens with the answer: four tiles for how many shots (and how many this week), the average rating, how long your 4 to 5 star shots typically run, and your best bean. With one bean picked, the last tile shows its usual ratio instead
   - **Rating over time**: every rated shot plus a rolling average of the last 5
   - **Time vs rating**: see which extraction times earn your best ratings, with a marker at the typical time of your 4 to 5 star shots
-  - Filter the two rating charts by bean and by period (30 days, 90 days, a year, or all time)
   - **Average ratio per bean** and **best settings per bean**: the average dose, yield, ratio, time and grind of your 4 to 5 star shots, kept separate for each grinder since grind numbers aren't comparable across grinders
+  - On wide screens the sections sit two across
   - Charts are drawn in the browser with no libraries, and follow light and dark mode
 
 - **Saved Beans & Gear**
@@ -83,24 +88,28 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
   - **Grind scale**: tell the app how a grinder's dial works (lowest, highest, step, and whether it counts numbers, clicks or turns). The grind size field then shows a hint such as `0–50 clicks, whole numbers` and checks your entry against it, since a 15 on one grinder means something different on another. Grinders without a scale keep the open 0 to 100 field
   - **Reminders**: add things like "Backflush every 50 shots", "Descale every 3 months" or "Clean burrs every 100 shots" to a machine or grinder. They count the shots logged on it, or days, weeks or months, from when you last tapped **Done**
   - A due reminder shows a banner above the log form with **Done** and **Later**; **Later** hides it until your next brew. Reminders only show while the app is open, as a web page can't reliably nudge you otherwise
-  - Importing a backup never rejects a brew because of a grind scale
+  - Restoring a backup never rejects a brew because of a grind scale
 
 - **Saved Progress**
   - Unfinished forms are saved as a draft and restored on reload
   - Last-used roastery, bean, roast level, machine, grinder, and tasting notes are pre-filled
 
-- **CSV Export**
-  - **CSV** next to Export saves every brew as a spreadsheet file; in select mode, **CSV (n)** saves just the ones you ticked
+- **Data menu**
+  - **Back up**, **Restore** and **Download CSV** sit behind the **Data** button next to **Select**, each with a line saying what it does
+  - Esc, a click elsewhere or tabbing past the last item closes the menu
+
+- **Download CSV**
+  - **Download CSV** saves every brew as a spreadsheet file; in select mode, **Download CSV (n)** saves just the ones you ticked
   - One row per brew, newest first: date, roastery, bean, roast level, machine, grinder, grind size, dose, yield, ratio, time in seconds, rating, tasting notes and observations
   - Opens in Excel, Numbers and Google Sheets with accents intact, and text that looks like a formula is saved as plain text
-  - It is for reading in a spreadsheet, not a backup: it has no photos or videos and can't be imported back. Use Export for backups
+  - It is for reading in a spreadsheet, not a backup: it has no photos or videos and can't be restored. Use Back up for backups
 
-- **Export / Import**
-  - Export all brews to a dated `.zip` backup holding `brews.json` (brews plus your saved beans, grinders and machines) and a `media/` folder of photos and videos
-  - Import a `.zip` backup, or a `.json` backup from an older version; invalid entries and duplicates are skipped
-  - Backups made before roastery and bean were separate still import: their single "brand" becomes the roastery
-  - Importing adds saved beans, grinders and machines you don't have yet (plus the names used by the imported brews) and never overwrites the ones you do; backups from before saved lists import as before
-  - On phones and tablets, Export, CSV and Share open the share sheet so you can save to Files, Drive and more
+- **Back up / Restore**
+  - **Back up** saves all brews to a dated `.zip` holding `brews.json` (brews plus your saved beans, grinders and machines) and a `media/` folder of photos and videos
+  - **Restore** adds the brews from a `.zip` backup, or a `.json` backup from an older version; invalid entries and duplicates are skipped
+  - Backups made before roastery and bean were separate still restore: their single "brand" becomes the roastery
+  - Restoring adds saved beans, grinders and machines you don't have yet (plus the names used by the restored brews) and never overwrites the ones you do; backups from before saved lists restore as before
+  - On phones and tablets, Back up, Download CSV and Share open the share sheet so you can save to Files, Drive and more
   - A reminder appears once 10 brews aren't in a backup yet; **Later** snoozes it for 5 more brews
 
 - **Validation & Messaging**
@@ -113,10 +122,11 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
   - Works offline once installed
   - Asks the browser not to clear your brews and photos when storage runs low
   - Shows a "New version available" bar with a Refresh button when an update is ready
-  - On iPhone, the home-screen app keeps its data separate from Safari. To bring existing brews across, export a `.zip` from Safari and import it in the installed app
+  - On iPhone, the home-screen app keeps its data separate from Safari. To bring existing brews across, use **Back up** in Safari and **Restore** in the installed app
 
 - **Coffee-Themed Design**
-  - Warm coffee palette with roast-coloured brew cards
+  - Warm coffee palette with a roast-coloured badge on each brew card
+  - Every dropdown uses the same drawn arrow, in both themes; high-contrast modes get the system one
   - Dark mode with a persistent preference
   - Responsive layout and reduced-motion support
 

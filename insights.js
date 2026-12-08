@@ -90,15 +90,59 @@ const insights = (() => {
     );
   };
 
-  // Rated shots for the chosen bean and period (period counts back from now)
-  const selectRated = (shots, { bean, range }, now) => {
+  // Every shot for the chosen bean and period (period counts back from now).
+  // The whole page works from this, so the filters apply to every section.
+  const selectShots = (shots, { bean, range }, now) => {
     const days = RANGE_DAYS[range] ?? null;
     return shots.filter(
       (shot) =>
-        shot.rating !== null &&
         (bean === "all" || shot.beanKey === bean) &&
         (days === null || shot.id >= now - days * DAY_MS)
     );
+  };
+
+  // The rated ones among them
+  const selectRated = (shots, filters, now) =>
+    selectShots(shots, filters, now).filter((shot) => shot.rating !== null);
+
+  // The headline numbers for the selection: how many shots (and how many in
+  // the last week), the average rating, how long the 4–5★ shots run, and the
+  // bean rated highest. A bean needs two rated shots to count as best, unless
+  // none has two yet.
+  const glance = (selected, now) => {
+    const rated = selected.filter((shot) => shot.rating !== null);
+    const topTimes = rated
+      .filter((shot) => shot.rating >= TOP_RATING && shot.seconds !== null)
+      .map((shot) => shot.seconds);
+
+    const byBean = new Map();
+    rated.forEach((shot) => {
+      const entry = byBean.get(shot.beanKey) ?? { ratings: [], last: 0 };
+      entry.ratings.push(shot.rating);
+      entry.last = Math.max(entry.last, shot.id);
+      byBean.set(shot.beanKey, entry);
+    });
+    const names = new Map(listBeans(selected).map((bean) => [bean.key, bean.name]));
+    const candidates = [...byBean.entries()].map(([key, entry]) => ({
+      name: names.get(key),
+      count: entry.ratings.length,
+      average: mean(entry.ratings),
+      last: entry.last,
+    }));
+    const enough = candidates.filter((bean) => bean.count >= 2);
+    const [best] = (enough.length > 0 ? enough : candidates).sort(
+      (a, b) => b.average - a.average || b.count - a.count || b.last - a.last
+    );
+
+    return {
+      shots: selected.length,
+      thisWeek: selected.filter((shot) => shot.id >= now - 7 * DAY_MS).length,
+      rated: rated.length,
+      average: rated.length > 0 ? mean(rated.map((shot) => shot.rating)) : null,
+      topCount: topTimes.length,
+      topSeconds: topTimes.length > 0 ? median(topTimes) : null,
+      bestBean: best ?? null,
+    };
   };
 
   // Average rating of each shot and the ones just before it
@@ -326,6 +370,7 @@ const insights = (() => {
   const timeSummary = document.getElementById("timeSummary");
   const timeChart = document.getElementById("timeChart");
   const ratioBars = document.getElementById("ratioBars");
+  const summaryEl = document.getElementById("insightsSummary");
   const bestSettingsEl = document.getElementById("bestSettings");
   const savedView = document.getElementById("savedView");
   const brewsView = document.getElementById("brewsView");
@@ -350,6 +395,49 @@ const insights = (() => {
     );
     beanSelect.value = filters.bean;
     rangeSelect.value = filters.range;
+  };
+
+  // The tiles at the top. With one bean chosen, "Best bean" has nothing to
+  // compare, so its place goes to that bean's usual ratio.
+  const renderGlance = (selected, now) => {
+    const numbers = glance(selected, now);
+    const tile = (label, value, note) => {
+      const item = el("div", "stat");
+      const dd = el("dd", "", value);
+      if (note) dd.append(el("span", "stat-note", note));
+      item.append(el("dt", "", label), dd);
+      return item;
+    };
+
+    // With nothing in the selection, every tile says why rather than what's missing
+    const missing = (reason) => (numbers.shots === 0 ? "No brews match" : reason);
+
+    const tiles = [
+      tile("Shots", String(numbers.shots), `${numbers.thisWeek} this week`),
+      numbers.average === null
+        ? tile("Average rating", "—", missing("None rated yet"))
+        : tile("Average rating", `${trim(numbers.average)}★`, plural(numbers.rated, "rated shot")),
+      numbers.topSeconds === null
+        ? tile("Top shots run", "—", missing(`No ${TOP_RATING}–5★ shots yet`))
+        : tile("Top shots run", formatSeconds(numbers.topSeconds), `${plural(numbers.topCount, "shot")} rated ${TOP_RATING}–5★`),
+    ];
+
+    if (filters.bean === "all") {
+      const best = numbers.bestBean;
+      tiles.push(
+        best
+          ? tile("Best bean", best.name, `${trim(best.average)}★ over ${plural(best.count, "shot")}`)
+          : tile("Best bean", "—", missing("Rate a few shots"))
+      );
+    } else {
+      const ratios = selected.filter((shot) => shot.ratio !== null).map((shot) => shot.ratio);
+      tiles.push(
+        ratios.length > 0
+          ? tile("Usual ratio", `1:${mean(ratios).toFixed(1)}`, `Across ${plural(ratios.length, "shot")}`)
+          : tile("Usual ratio", "—", missing("No dose and yield yet"))
+      );
+    }
+    summaryEl.replaceChildren(...tiles);
   };
 
   const renderTrend = (rated, hasAnyRated, width) => {
@@ -418,7 +506,7 @@ const insights = (() => {
     const summary =
       topMedian === null
         ? `No shots rated ${TOP_RATING}–5★ in this selection yet.`
-        : `Your ${TOP_RATING}–5★ shots typically run about ${trim(topMedian, 0)} s (${plural(top.length, "shot")}).`;
+        : `Your ${TOP_RATING}–5★ shots typically run about ${formatSeconds(topMedian)} (${plural(top.length, "shot")}).`;
     timeSummary.textContent = summary;
 
     const times = timed.map((s) => s.seconds);
@@ -454,7 +542,7 @@ const insights = (() => {
             y: 12,
             "text-anchor": nearRight ? "end" : "start",
           },
-          `Top shots: ~${trim(topMedian, 0)} s`
+          `Top shots: ~${formatSeconds(topMedian)}`
         )
       );
     }
@@ -463,10 +551,16 @@ const insights = (() => {
     timeChart.replaceChildren(chart.root);
   };
 
-  const renderRatios = (shots) => {
+  const renderRatios = (shots, hasAnyShots) => {
     const rows = ratioByBean(shots);
     if (rows.length === 0) {
-      ratioBars.replaceChildren(el("p", "empty-state", "No brews with a dose and yield yet."));
+      ratioBars.replaceChildren(
+        el(
+          "p",
+          "empty-state",
+          hasAnyShots ? "No brews with a dose and yield yet." : "No brews match this bean and period."
+        )
+      );
       return;
     }
 
@@ -506,8 +600,8 @@ const insights = (() => {
       stats.append(item);
     };
 
-    addStat("Dose in", group.doseIn, (v) => `${trim(v)} g`);
-    addStat("Dose out", group.doseOut, (v) => `${trim(v)} g`);
+    addStat("Dose", group.doseIn, (v) => `${trim(v)} g`);
+    addStat("Yield", group.doseOut, (v) => `${trim(v)} g`);
     addStat("Ratio", group.ratio, (v) => `1:${v.toFixed(1)}`);
     addStat("Time", group.seconds, formatSeconds);
     addStat("Grind", group.grind, (v) => trim(v));
@@ -515,14 +609,16 @@ const insights = (() => {
     return card;
   };
 
-  const renderBest = (shots) => {
+  const renderBest = (shots, hasAnyShots) => {
     const groups = bestSettings(shots);
     if (groups.length === 0) {
       bestSettingsEl.replaceChildren(
         el(
           "p",
           "empty-state",
-          `Rate a shot ${TOP_RATING}★ or higher to see the settings that work for each bean.`
+          hasAnyShots
+            ? `Rate a shot ${TOP_RATING}★ or higher to see the settings that work for each bean.`
+            : "No brews match this bean and period."
         )
       );
       return;
@@ -542,14 +638,17 @@ const insights = (() => {
     const width = Math.floor(trendChart.clientWidth);
     renderedWidth = width;
 
+    const now = Date.now();
     const hasAnyRated = shots.some((s) => s.rating !== null);
-    const rated = selectRated(shots, filters, Date.now());
+    const selected = selectShots(shots, filters, now);
+    const rated = selected.filter((s) => s.rating !== null);
+    renderGlance(selected, now);
     if (width > 0) {
       renderTrend(rated, hasAnyRated, width);
       renderTimeVsRating(rated, hasAnyRated, width);
     }
-    renderRatios(shots);
-    renderBest(shots);
+    renderRatios(selected, selected.length > 0);
+    renderBest(selected, selected.length > 0);
   };
 
   beanSelect.addEventListener("change", () => {
@@ -607,7 +706,9 @@ const insights = (() => {
     calc: {
       prepare,
       listBeans,
+      selectShots,
       selectRated,
+      glance,
       rollingAverage,
       ratioByBean,
       bestSettings,

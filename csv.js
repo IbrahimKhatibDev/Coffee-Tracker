@@ -54,7 +54,7 @@ const createBrewsCsv = (() => {
     ["Machine", (brew) => text(brew.machine)],
     ["Grinder", (brew) => text(brew.grinder)],
     ["Grind size", (brew) => number(toNumber(brew.grindSize))],
-    ["Dose in (g)", (brew) => number(toNumber(brew.doseIn))],
+    ["Dose (g)", (brew) => number(toNumber(brew.doseIn))],
     ["Yield (g)", (brew) => number(toNumber(brew.doseOut))],
     [
       "Ratio (1:x)",

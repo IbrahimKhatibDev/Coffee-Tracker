@@ -133,7 +133,7 @@
                         </div>
 
                         <div class="input-group">
-                            <label for="doseIn">Dose in (g)</label>
+                            <label for="doseIn">Dose (g)</label>
                             <input type="number" id="doseIn" placeholder="e.g. 18" min="1" max="50" step="any"
                                 inputmode="decimal" />
                         </div>
@@ -206,9 +206,26 @@
                 <h2 id="brewsTitle">Your Brews</h2>
                 <div class="library-bar">
                     <button type="button" id="selectButton" class="library-btn" aria-pressed="false">Select</button>
-                    <button type="button" id="exportButton" class="library-btn">Export</button>
-                    <button type="button" id="csvButton" class="library-btn">CSV</button>
-                    <button type="button" id="importButton" class="library-btn">Import</button>
+                    <!-- Backups and the spreadsheet live behind one button -->
+                    <div class="data-menu">
+                        <button type="button" id="dataMenuButton" class="library-btn data-menu-toggle"
+                            aria-expanded="false" aria-controls="dataMenu">Data<span class="data-menu-chevron"
+                                aria-hidden="true"></span></button>
+                        <div id="dataMenu" class="data-menu-list" hidden>
+                            <button type="button" id="exportButton" class="data-menu-item">
+                                <span class="data-menu-title">Back up</span>
+                                <span class="data-menu-hint">Save every brew and photo to a file</span>
+                            </button>
+                            <button type="button" id="importButton" class="data-menu-item">
+                                <span class="data-menu-title">Restore</span>
+                                <span class="data-menu-hint">Add the brews from a backup file</span>
+                            </button>
+                            <button type="button" id="csvButton" class="data-menu-item">
+                                <span class="data-menu-title">Download CSV</span>
+                                <span class="data-menu-hint">A spreadsheet of your brews, without photos</span>
+                            </button>
+                        </div>
+                    </div>
                     <input type="file" id="importFile" accept=".zip,application/zip,.json,application/json" hidden />
                 </div>
             </div>
@@ -268,7 +285,7 @@
                 <span id="selectedCount" class="bulk-count" aria-live="polite">0 selected</span>
                 <div class="bulk-actions">
                     <button type="button" id="bulkCompareButton" class="card-btn edit-btn" disabled>Compare</button>
-                    <button type="button" id="bulkCsvButton" class="card-btn edit-btn" disabled>CSV</button>
+                    <button type="button" id="bulkCsvButton" class="card-btn edit-btn" disabled>Download CSV</button>
                     <button type="button" id="bulkDeleteButton" class="card-btn delete-btn" disabled>Delete</button>
                     <button type="button" id="bulkDoneButton" class="card-btn edit-btn">Done</button>
                 </div>
@@ -289,46 +306,55 @@
             </p>
 
             <div id="insightsContent">
-                <div class="filter-grid insights-filters">
-                    <div class="filter-group">
-                        <label for="insightsBean">Bean</label>
-                        <select id="insightsBean"></select>
+                <!-- Bean and period apply to everything below them -->
+                <section class="filter-bar insights-filter-bar" aria-label="Choose a bean and period">
+                    <div class="filter-controls">
+                        <div class="filter-group filter-select">
+                            <label for="insightsBean" class="visually-hidden">Bean</label>
+                            <select id="insightsBean"></select>
+                        </div>
+                        <div class="filter-group filter-select">
+                            <label for="insightsRange" class="visually-hidden">Period</label>
+                            <select id="insightsRange">
+                                <option value="all">All time</option>
+                                <option value="30">Last 30 days</option>
+                                <option value="90">Last 90 days</option>
+                                <option value="365">Last year</option>
+                            </select>
+                        </div>
                     </div>
-                    <div class="filter-group">
-                        <label for="insightsRange">Period</label>
-                        <select id="insightsRange">
-                            <option value="all">All time</option>
-                            <option value="30">Last 30 days</option>
-                            <option value="90">Last 90 days</option>
-                            <option value="365">Last year</option>
-                        </select>
-                    </div>
+                </section>
+
+                <section class="insights-glance" aria-labelledby="glanceTitle">
+                    <h3 id="glanceTitle" class="visually-hidden">At a glance</h3>
+                    <dl id="insightsSummary" class="insights-summary"></dl>
+                </section>
+
+                <div class="insight-columns">
+                    <section class="insight-block" aria-labelledby="trendTitle">
+                        <h3 id="trendTitle">Rating over time</h3>
+                        <p id="trendSummary" class="insight-summary"></p>
+                        <div id="trendChart" class="chart"></div>
+                    </section>
+
+                    <section class="insight-block" aria-labelledby="timeTitle">
+                        <h3 id="timeTitle">Time vs rating</h3>
+                        <p id="timeSummary" class="insight-summary"></p>
+                        <div id="timeChart" class="chart"></div>
+                    </section>
+
+                    <section class="insight-block" aria-labelledby="ratioTitle">
+                        <h3 id="ratioTitle">Average ratio per bean</h3>
+                        <p class="insight-summary">Brew ratio is yield divided by dose, averaged over each bean's shots.</p>
+                        <div id="ratioBars"></div>
+                    </section>
+
+                    <section class="insight-block" aria-labelledby="bestTitle">
+                        <h3 id="bestTitle">Best settings per bean</h3>
+                        <p class="insight-summary">Averages of your shots rated 4–5★, one card per bean and grinder.</p>
+                        <div id="bestSettings" class="best-list"></div>
+                    </section>
                 </div>
-                <p class="insights-note">Bean and period apply to the two rating charts.</p>
-
-                <section class="insight-block" aria-labelledby="trendTitle">
-                    <h3 id="trendTitle">Rating over time</h3>
-                    <p id="trendSummary" class="insight-summary"></p>
-                    <div id="trendChart" class="chart"></div>
-                </section>
-
-                <section class="insight-block" aria-labelledby="timeTitle">
-                    <h3 id="timeTitle">Time vs rating</h3>
-                    <p id="timeSummary" class="insight-summary"></p>
-                    <div id="timeChart" class="chart"></div>
-                </section>
-
-                <section class="insight-block" aria-labelledby="ratioTitle">
-                    <h3 id="ratioTitle">Average ratio per bean</h3>
-                    <p class="insight-summary">Brew ratio is yield out divided by dose in, across all shots.</p>
-                    <div id="ratioBars"></div>
-                </section>
-
-                <section class="insight-block" aria-labelledby="bestTitle">
-                    <h3 id="bestTitle">Best settings per bean</h3>
-                    <p class="insight-summary">Averages of your shots rated 4–5★, one card per bean and grinder.</p>
-                    <div id="bestSettings" class="best-list"></div>
-                </section>
             </div>
         </section>
     </main>

@@ -306,6 +306,39 @@ textarea {
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
+/* One arrow for every dropdown, drawn like the combobox chevron (two 2px
+   strokes meeting in a V), so Roast level matches Roastery, Machine and
+   Grinder. The --arrow-at custom property is where the point of the V sits. */
+.input-group select,
+.filter-group select,
+.edit-field select {
+  --arrow-at: 1.3rem;
+  padding-right: 2.6rem;
+  appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent calc(50% - 1px), var(--text-muted) calc(50% - 1px),
+      var(--text-muted) calc(50% + 1px), transparent calc(50% + 1px)),
+    linear-gradient(135deg, transparent calc(50% - 1px), var(--text-muted) calc(50% - 1px),
+      var(--text-muted) calc(50% + 1px), transparent calc(50% + 1px));
+  background-position:
+    right var(--arrow-at) center,
+    right calc(var(--arrow-at) - 0.375rem) center;
+  background-size: 0.375rem 0.375rem;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+
+/* High-contrast modes drop drawn backgrounds; use the system arrow there */
+@media (forced-colors: active) {
+  .input-group select,
+  .filter-group select,
+  .edit-field select {
+    padding-right: 0.8rem;
+    appearance: auto;
+    background-image: none;
+  }
+}
+
 .input-group input:focus,
 .input-group select:focus,
 .input-group textarea:focus,
@@ -535,8 +568,7 @@ textarea {
   gap: 0.75rem;
 }
 
-.button-group button,
-.filter-group button {
+.button-group button {
   flex: 1;
   padding: 0.75rem 1rem;
   font-size: 1rem;
@@ -549,13 +581,11 @@ textarea {
   transition: background-color 0.2s ease, transform 0.1s ease;
 }
 
-.button-group button:hover,
-.filter-group button:hover {
+.button-group button:hover {
   background-color: var(--button-hover);
 }
 
 .button-group button:active,
-.filter-group button:active,
 .card-btn:active,
 .confirm-btn:active {
   transform: translateY(1px);
@@ -700,6 +730,106 @@ textarea {
   background-color: var(--surface-sunken);
 }
 
+/* -------------------- DATA MENU -------------------- */
+/* Back up, Restore and Download CSV, shown below the Data button */
+.data-menu {
+  position: relative;
+}
+
+.data-menu-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* Points down, and up while the menu is open, like the combobox arrow */
+.data-menu-chevron {
+  width: 0.4rem;
+  height: 0.4rem;
+  margin-top: -0.2rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 0.15s ease;
+}
+
+.data-menu-toggle[aria-expanded="true"] .data-menu-chevron {
+  margin-top: 0.2rem;
+  transform: rotate(-135deg);
+}
+
+.data-menu-list {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  left: 50%;
+  z-index: 30;
+  width: max-content;
+  min-width: 15rem;
+  max-width: calc(100vw - 2rem);
+  padding: 0.35rem;
+  background-color: var(--surface);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
+  translate: -50% 0;
+}
+
+.data-menu-list[hidden] {
+  display: none;
+}
+
+.data-menu-item {
+  display: grid;
+  gap: 0.1rem;
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  font: inherit;
+  text-align: left;
+  color: var(--text-color);
+  background: none;
+  border: 0;
+  border-radius: calc(var(--radius-sm) - 2px);
+  cursor: pointer;
+}
+
+.data-menu-item:focus-visible {
+  outline-offset: -3px;
+}
+
+.data-menu-item:disabled {
+  cursor: progress;
+  opacity: 0.55;
+}
+
+.data-menu-title {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--accent-color);
+}
+
+.data-menu-hint {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+@media (hover: hover) {
+  .data-menu-item:not(:disabled):hover {
+    background-color: var(--surface-sunken);
+  }
+}
+
+/* On phones the menu centres under the whole toolbar rather than the Data
+   button, so it can't run off either edge */
+@media (max-width: 600px) {
+  .library-bar {
+    position: relative;
+  }
+
+  .data-menu {
+    position: static;
+  }
+}
+
 .search-bar {
   margin: 0 0 0.6rem;
 }
@@ -747,6 +877,11 @@ textarea {
   padding: 0.5rem 0.95rem;
   font-size: 0.9rem;
   border-radius: 999px;
+}
+
+.filter-bar .filter-group select {
+  --arrow-at: 1.15rem;
+  padding-right: 2.3rem;
 }
 
 /* Suggestions float over the list instead of pushing it down */
@@ -802,13 +937,6 @@ textarea {
   font-size: 0.85rem;
 }
 
-.filter-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem 1.25rem;
-  padding: 0.25rem 1.5rem 1.25rem;
-}
-
 .link-btn {
   padding: 0;
   font: inherit;
@@ -829,15 +957,6 @@ textarea {
   flex-direction: column;
   gap: 0.4rem;
   min-width: 0;
-}
-
-.filter-group.full {
-  grid-column: 1 / -1;
-}
-
-.filter-group label {
-  font-size: 0.9rem;
-  font-weight: 600;
 }
 
 /* -------------------- CARDS -------------------- */
@@ -861,7 +980,6 @@ textarea {
   padding: 1.35rem 1.5rem 1.25rem;
   background-color: var(--surface);
   border: 1px solid var(--card-border);
-  border-left: 6px solid var(--roast);
   border-radius: var(--radius);
   box-shadow: var(--shadow-sm);
   transition: box-shadow 0.2s ease;
@@ -1015,6 +1133,17 @@ button.card-toggle:focus-visible {
   color: #3b2418;
 }
 
+/* In the summary line, sized to sit with the roastery and date */
+.card-sub .roast-badge {
+  display: inline-block;
+  margin-right: 0.45rem;
+  padding: 0.1rem 0.5rem;
+  font-size: 0.68rem;
+  line-height: 1.4;
+  white-space: nowrap;
+  vertical-align: 0.08em;
+}
+
 .card-gear {
   display: flex;
   flex-wrap: wrap;
@@ -1150,6 +1279,11 @@ button.card-toggle:focus-visible {
 .edit-field textarea {
   padding: 0.5rem 0.7rem;
   font-size: 0.95rem;
+}
+
+.edit-field select {
+  --arrow-at: 1.15rem;
+  padding-right: 2.3rem;
 }
 
 .edit-field .field-error {
@@ -1734,7 +1868,6 @@ button.card-toggle:focus-visible {
 
 .brew-card.is-selected {
   border-color: var(--caramel);
-  border-left-color: var(--roast);
   box-shadow: 0 0 0 2px var(--caramel), var(--shadow-sm);
 }
 
@@ -1955,14 +2088,33 @@ h2[tabindex="-1"]:focus {
 }
 
 /* -------------------- INSIGHTS -------------------- */
-.insights-filters {
-  padding: 0 0 0.25rem;
+/* Bean and period apply to everything below them. They size to their text
+   like the Brews filters (half the row each on phones); a long bean name
+   shrinks rather than overflowing. */
+.insights-filter-bar {
+  margin-bottom: 0;
 }
 
-.insights-note {
-  margin: 0;
-  font-size: 0.85rem;
-  color: var(--text-muted);
+.insights-filter-bar .filter-select {
+  min-width: 0;
+}
+
+/* The headline numbers as stat tiles: two across on phones, four wider up */
+.insights-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+  margin: 1.25rem 0 0;
+}
+
+.insights-summary dd {
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 600px) {
+  .insights-summary {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 .insight-block {
@@ -2089,13 +2241,10 @@ h2[tabindex="-1"]:focus {
   gap: 1rem;
 }
 
+/* Flat inside the Insights panel: a rule above each, no box of its own */
 .best-card {
-  padding: 1.1rem 1.25rem;
-  background-color: var(--surface);
-  border: 1px solid var(--card-border);
-  border-left: 6px solid var(--caramel);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-sm);
+  padding-top: 1rem;
+  border-top: 1px solid var(--card-border);
 }
 
 .best-title {
@@ -2179,8 +2328,7 @@ h2[tabindex="-1"]:focus {
     font-size: 1.55rem;
   }
 
-  .form-grid,
-  .filter-grid {
+  .form-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -2206,15 +2354,12 @@ h2[tabindex="-1"]:focus {
 
   /* Room for "Medium roast" beside its arrow at 320px */
   .filter-bar .filter-select select {
-    padding-inline: 0.75rem 0.4rem;
+    --arrow-at: 0.95rem;
+    padding-inline: 0.75rem 1.85rem;
   }
 
   .filter-notes {
     flex-basis: 100%;
-  }
-
-  .filter-grid {
-    padding: 0.25rem 1rem 1rem;
   }
 
   .brew-card {
@@ -3018,6 +3163,34 @@ a.library-btn {
 
   .compare-title {
     font-size: 0.95rem;
+  }
+}
+
+/* -------------------- WIDE SCREENS -------------------- */
+/* The brew list and Insights use the room: two columns. Log and Saved stay
+   one narrow column, which reads better for forms. */
+@media (min-width: 1024px) {
+  #brewsView,
+  #insightsView {
+    max-width: 1120px;
+  }
+
+  /* Cards keep their own height, so opening one doesn't stretch its neighbour */
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .cards > .empty-state {
+    grid-column: 1 / -1;
+  }
+
+  .insight-columns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    column-gap: 2.5rem;
   }
 }
 
