@@ -329,16 +329,6 @@ textarea {
 }
 
 /* High-contrast modes drop drawn backgrounds; use the system arrow there */
-@media (forced-colors: active) {
-  .input-group select,
-  .filter-group select,
-  .edit-field select {
-    padding-right: 0.8rem;
-    appearance: auto;
-    background-image: none;
-  }
-}
-
 .input-group input:focus,
 .input-group select:focus,
 .input-group textarea:focus,
@@ -3191,6 +3181,20 @@ a.library-btn {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
     column-gap: 2.5rem;
+  }
+}
+
+/* High contrast hides background images, so give dropdowns back the system
+   arrow. Last in the file, and as specific as the filter bar's rules, so its
+   padding wins over theirs. */
+@media (forced-colors: active) {
+  .input-group select,
+  .filter-group select,
+  .filter-bar .filter-group select,
+  .edit-field select {
+    padding-right: 0.8rem;
+    appearance: auto;
+    background-image: none;
   }
 }
 

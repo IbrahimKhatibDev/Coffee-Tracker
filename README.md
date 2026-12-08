@@ -70,7 +70,7 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
 - **Insights**
   - Four tabs under the title, **Log | Brews | Insights | Saved**; the back button works between them
   - Pick a bean and a period (30 days, 90 days, a year, or all time) at the top; they apply to everything on the page
-  - It opens with the answer: four tiles for how many shots (and how many this week), the average rating, how long your 4 to 5 star shots typically run, and your best bean. With one bean picked, the last tile shows its usual ratio instead
+  - It opens with the answer: four tiles for how many shots (and how many in the last 7 days), the average rating, how long your 4 to 5 star shots typically run, and your best bean. With one bean picked, the last tile shows its usual ratio instead
   - **Rating over time**: every rated shot plus a rolling average of the last 5
   - **Time vs rating**: see which extraction times earn your best ratings, with a marker at the typical time of your 4 to 5 star shots
   - **Average ratio per bean** and **best settings per bean**: the average dose, yield, ratio, time and grind of your 4 to 5 star shots, kept separate for each grinder since grind numbers aren't comparable across grinders
@@ -101,6 +101,7 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
 - **Download CSV**
   - **Download CSV** saves every brew as a spreadsheet file; in select mode, **Download CSV (n)** saves just the ones you ticked
   - One row per brew, newest first: date, roastery, bean, roast level, machine, grinder, grind size, dose, yield, ratio, time in seconds, rating, tasting notes and observations
+  - The dose column is headed **Dose (g)**; files from earlier versions called it **Dose in (g)**, so update any sheet that looks the column up by name
   - Opens in Excel, Numbers and Google Sheets with accents intact, and text that looks like a formula is saved as plain text
   - It is for reading in a spreadsheet, not a backup: it has no photos or videos and can't be restored. Use Back up for backups
 

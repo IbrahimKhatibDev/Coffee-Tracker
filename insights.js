@@ -385,13 +385,18 @@ const insights = (() => {
     chartEl.replaceChildren(el("p", "empty-state", message));
   };
 
-  const fillBeanSelect = (beans) => {
+  // Every bean stays in the list, but its count is for the chosen period,
+  // so it matches the Shots tile once you pick it
+  const fillBeanSelect = (beans, inPeriod) => {
     if (filters.bean !== "all" && !beans.some((b) => b.key === filters.bean)) {
       filters.bean = "all";
     }
+    const counts = new Map(inPeriod.map((bean) => [bean.key, bean.count]));
     beanSelect.replaceChildren(
       new Option("All beans", "all"),
-      ...beans.map((bean) => new Option(`${bean.name} (${bean.count})`, bean.key))
+      ...beans.map(
+        (bean) => new Option(`${bean.name} (${counts.get(bean.key) ?? 0})`, bean.key)
+      )
     );
     beanSelect.value = filters.bean;
     rangeSelect.value = filters.range;
@@ -413,7 +418,7 @@ const insights = (() => {
     const missing = (reason) => (numbers.shots === 0 ? "No brews match" : reason);
 
     const tiles = [
-      tile("Shots", String(numbers.shots), `${numbers.thisWeek} this week`),
+      tile("Shots", String(numbers.shots), `${numbers.thisWeek} in the last 7 days`),
       numbers.average === null
         ? tile("Average rating", "—", missing("None rated yet"))
         : tile("Average rating", `${trim(numbers.average)}★`, plural(numbers.rated, "rated shot")),
@@ -632,13 +637,16 @@ const insights = (() => {
     contentEl.hidden = shots.length === 0;
     if (shots.length === 0) return;
 
-    fillBeanSelect(listBeans(shots));
+    const now = Date.now();
+    fillBeanSelect(
+      listBeans(shots),
+      listBeans(selectShots(shots, { bean: "all", range: filters.range }, now))
+    );
 
     // Charts are drawn at their real pixel width so text stays readable
     const width = Math.floor(trendChart.clientWidth);
     renderedWidth = width;
 
-    const now = Date.now();
     const hasAnyRated = shots.some((s) => s.rating !== null);
     const selected = selectShots(shots, filters, now);
     const rated = selected.filter((s) => s.rating !== null);

@@ -119,6 +119,8 @@ let gearStore = gear.empty();
 // Saved roasteries and their beans (see beans.js)
 let beansStore = beans.empty();
 let editingCard = null;
+// The day the brew list was last drawn, so "Today" can move on at midnight
+let renderedDay = "";
 let selectMode = false;
 const selectedIds = new Set();
 let activeFilters = { roastLevel: "", sort: "", tags: [] };
@@ -1984,6 +1986,7 @@ const renderCoffeeCard = () => {
   brewLogContainer.replaceChildren();
   // Re-rendering discards any open edit form
   editingCard = null;
+  renderedDay = new Date().toDateString();
 
   const visibleBrews = getVisibleBrews();
   updateFilterStatus(visibleBrews.length);
@@ -3344,13 +3347,25 @@ dataMenuWrap.addEventListener("keydown", (event) => {
   dataMenuButton.focus();
 });
 
-// A click anywhere else, or tabbing past the last item, closes it
-document.addEventListener("click", (event) => {
+// A tap anywhere else, or tabbing past the last item, closes it. pointerdown
+// rather than click: iOS Safari sends no click for taps on plain text.
+document.addEventListener("pointerdown", (event) => {
   if (!dataMenu.hidden && !dataMenuWrap.contains(event.target)) setDataMenuOpen(false);
 });
 dataMenuWrap.addEventListener("focusout", (event) => {
   if (event.relatedTarget && !dataMenuWrap.contains(event.relatedTarget)) setDataMenuOpen(false);
 });
+// Cards say "Today" and "Yesterday", which go stale if the app stays open
+// past midnight. Redraw once the day changes, but not over an open edit form
+// or under someone's focus: then wait for the next check.
+const refreshDatesIfNewDay = () => {
+  if (document.hidden || renderedDay === new Date().toDateString()) return;
+  if (editingCard || brewLogContainer.contains(document.activeElement)) return;
+  renderCoffeeCard();
+};
+document.addEventListener("visibilitychange", refreshDatesIfNewDay);
+setInterval(refreshDatesIfNewDay, 60 * 1000);
+
 importFile.addEventListener("change", async () => {
   const [file] = importFile.files;
   if (file) await importBrews(file);
