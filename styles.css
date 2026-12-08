@@ -328,7 +328,6 @@ textarea {
   cursor: pointer;
 }
 
-/* High-contrast modes drop drawn backgrounds; use the system arrow there */
 .input-group input:focus,
 .input-group select:focus,
 .input-group textarea:focus,
