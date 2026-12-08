@@ -29,8 +29,13 @@ const clearTimer = document.getElementById("clear");
 // Filter elements
 const filterRoast = document.getElementById("filterBrewsByRoast");
 const filterTime = document.getElementById("filterBrewsByTime");
-const applyFiltersButton = document.getElementById("applyFiltersButton");
-const resetFiltersButton = document.getElementById("resetFiltersButton");
+const activeFiltersRow = document.getElementById("activeFilters");
+const filterResult = document.getElementById("filterResult");
+const filterAnnounce = document.getElementById("filterAnnounce");
+const roastChip = document.getElementById("roastChip");
+const roastChipText = document.getElementById("roastChipText");
+const roastChipRemove = document.getElementById("roastChipRemove");
+const clearFiltersButton = document.getElementById("clearFiltersButton");
 
 // Export / import elements
 const exportButton = document.getElementById("exportButton");
@@ -82,74 +87,29 @@ const MAX_RATIO = 6;
 const TAG_PATTERN = /^[\p{L}][\p{L}' -]*$/u;
 const TIME_FORMAT_MESSAGE = "Use the format MM:SS.hh (e.g. 00:28.50).";
 
-// Filter panel toggle
-const toggleBtn = document.getElementById("toggleFilter");
-const filterContent = document.getElementById("filterContent");
-const filterSummary = document.getElementById("filterSummary");
-const filterCount = document.getElementById("filterCount");
+// Show what's filtering the list, as chips you can remove, and how many brews it leaves
+let announceFilterResult = false;
+let lastFilterAnnouncement = "";
 
-const setFiltersOpen = (open, { animate = true } = {}) => {
-  const panel = filterContent.parentElement;
-  if (!animate) panel.classList.add("no-transition");
-
-  toggleBtn.setAttribute("aria-expanded", String(open));
-  // Keep collapsed controls out of the tab order
-  filterContent.inert = !open;
-  filterContent.classList.toggle("collapsed", !open);
-
-  if (!animate) {
-    // Apply the new state instantly, then re-enable transitions
-    void panel.offsetHeight;
-    panel.classList.remove("no-transition");
-  }
-
-  if (!open) {
-    filterContent.classList.remove("settled");
-    return;
-  }
-  const settles =
-    animate && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (!settles) {
-    filterContent.classList.add("settled");
-    return;
-  }
-  filterContent.addEventListener(
-    "transitionend",
-    () => {
-      if (toggleBtn.getAttribute("aria-expanded") === "true") {
-        filterContent.classList.add("settled");
-      }
-    },
-    { once: true }
-  );
-};
-
-toggleBtn.addEventListener("click", () => {
-  const open = toggleBtn.getAttribute("aria-expanded") !== "true";
-  setFiltersOpen(open);
-  writeStorage("filtersOpen", open);
-});
-
-// Describe the applied filters in the header so they're visible when collapsed
-const updateFilterSummary = (shown) => {
-  const { roastLevel, sort, tags } = activeFilters;
-  const parts = [];
-  if (searchQuery) parts.push(`“${searchQuery}”`);
-  if (roastLevel) parts.push(`${roastLevel} roast`);
-  if (tags.length > 0) parts.push(tags.join(", "));
-  if (sort === "Oldest") parts.push("oldest first");
-  if (sort === "Rating") parts.push("highest rated");
-
+const updateFilterStatus = (shown) => {
+  const { roastLevel, tags } = activeFilters;
   const total = brewLog.length;
   const count = `${total} brew${total === 1 ? "" : "s"}`;
   const isFiltered = Boolean(searchQuery) || Boolean(roastLevel) || tags.length > 0;
-  filterSummary.textContent = isFiltered
-    ? `${parts.join(" · ")} (${shown} of ${count})`
-    : `Showing all ${count}${parts.length ? ` · ${parts.join(" · ")}` : ""}`;
 
-  const active = (roastLevel ? 1 : 0) + tags.length;
-  filterCount.hidden = active === 0;
-  filterCount.textContent = `${active} active`;
+  activeFiltersRow.hidden = !isFiltered;
+  filterResult.textContent = `${shown} of ${count}`;
+  roastChip.hidden = !roastLevel;
+  roastChipText.textContent = `${roastLevel} roast`;
+  roastChipRemove.setAttribute("aria-label", `Remove ${roastLevel} roast filter`);
+
+  // Filters apply as they change, so say what they left (only when that changes)
+  if (!announceFilterResult) return;
+  announceFilterResult = false;
+  const message = isFiltered ? `Showing ${shown} of ${count}` : `Showing all ${count}`;
+  if (message === lastFilterAnnouncement) return;
+  lastFilterAnnouncement = message;
+  filterAnnounce.textContent = message;
 };
 
 // globals
@@ -1987,7 +1947,7 @@ const renderCoffeeCard = () => {
   editingCard = null;
 
   const visibleBrews = getVisibleBrews();
-  updateFilterSummary(visibleBrews.length);
+  updateFilterStatus(visibleBrews.length);
   updateBackupBanner();
   // The saved roasteries and beans may have changed
   roasteryBox.refresh();
@@ -2026,13 +1986,8 @@ const renderCoffeeCard = () => {
       const clearButton = createCardButton(clearLabel, "link-btn");
       clearButton.classList.remove("card-btn");
       clearButton.addEventListener("click", () => {
-        searchInput.value = "";
-        searchQuery = "";
-        if (hasFilters) {
-          resetFiltersButton.click();
-        } else {
-          renderCoffeeCard();
-        }
+        clearFilters();
+        searchInput.focus();
       });
       emptyMessage.appendChild(clearButton);
     }
@@ -2166,7 +2121,14 @@ bulkDeleteButton.addEventListener("click", () => {
 // -------------------- TAG INPUTS --------------------
 
 // Wire up a tag input with autocomplete suggestions
-const createTagInput = ({ input, suggestions, list, getOptions, onChange }) => {
+const createTagInput = ({
+  input,
+  suggestions,
+  list,
+  getOptions,
+  onChange,
+  removeLabel = (tag) => `Remove ${tag}`,
+}) => {
   let tags = [];
 
   const hideSuggestions = () => {
@@ -2184,14 +2146,14 @@ const createTagInput = ({ input, suggestions, list, getOptions, onChange }) => {
     const button = document.createElement("button");
     button.type = "button"; // a default submit button would submit the form
     button.classList.add("remove-btn");
-    button.setAttribute("aria-label", `Remove ${tag}`);
+    button.setAttribute("aria-label", removeLabel(tag));
     button.textContent = "×";
 
     button.addEventListener("click", () => {
       span.remove();
       tags = tags.filter((t) => t !== tag);
       clearFieldError(input);
-      onChange?.();
+      onChange?.("remove");
     });
 
     span.append(text, button);
@@ -2220,7 +2182,7 @@ const createTagInput = ({ input, suggestions, list, getOptions, onChange }) => {
     }
     clearFieldError(input);
     addTag(tag);
-    onChange?.();
+    onChange?.("add");
     return null;
   };
 
@@ -2298,6 +2260,11 @@ const filterTastingNotes = createTagInput({
       ),
     ]),
   ],
+  removeLabel: (tag) => `Remove ${tag} filter`,
+  onChange: (change) => {
+    applyCurrentFilters();
+    if (change === "remove") focusAfterChipRemoved();
+  },
 });
 
 // Put the filter controls in line with a set of filters
@@ -2310,7 +2277,38 @@ const showFilters = ({ roastLevel, sort, tags }) => {
 const applyFilters = (filters) => {
   activeFilters = filters;
   writeStorage("filters", activeFilters);
-  renderCoffeeCard();
+  announceFilterResult = true;
+  // Re-rendering would throw away an open edit form; the list catches up when it closes
+  if (editingCard) {
+    updateFilterStatus(getVisibleBrews().length);
+  } else {
+    renderCoffeeCard();
+  }
+};
+
+// Filters apply as soon as they change, like the search
+const applyCurrentFilters = () =>
+  applyFilters({
+    roastLevel: filterRoast.value,
+    sort: filterTime.value,
+    tags: filterTastingNotes.getTags(),
+  });
+
+// Clear the search and filters; the chosen order stays
+const clearFilters = () => {
+  searchInput.value = "";
+  searchQuery = "";
+  const cleared = { roastLevel: "", sort: activeFilters.sort, tags: [] };
+  showFilters(cleared);
+  applyFilters(cleared);
+};
+
+// A removed chip takes the focus with it: move it to the next chip, or the search
+const focusAfterChipRemoved = () => {
+  const next = activeFiltersRow.hidden
+    ? null
+    : activeFiltersRow.querySelector(".remove-tag:not([hidden]) .remove-btn");
+  (next || searchInput).focus();
 };
 
 // Only trust stored filters that the controls could have produced
@@ -2327,20 +2325,18 @@ const readSavedFilters = () => {
   };
 };
 
-applyFiltersButton.addEventListener("click", () => {
-  if (filterTastingNotes.commitPending()) return;
+filterRoast.addEventListener("change", applyCurrentFilters);
+filterTime.addEventListener("change", applyCurrentFilters);
 
-  applyFilters({
-    roastLevel: filterRoast.value,
-    sort: filterTime.value,
-    tags: filterTastingNotes.getTags(),
-  });
+roastChipRemove.addEventListener("click", () => {
+  filterRoast.value = "";
+  applyCurrentFilters();
+  focusAfterChipRemoved();
 });
 
-resetFiltersButton.addEventListener("click", () => {
-  const cleared = { roastLevel: "", sort: "", tags: [] };
-  showFilters(cleared);
-  applyFilters(cleared);
+clearFiltersButton.addEventListener("click", () => {
+  clearFilters();
+  searchInput.focus();
 });
 
 // Search applies as you type and isn't remembered between visits
@@ -2348,8 +2344,13 @@ const searchInput = document.getElementById("searchBrews");
 
 searchInput.addEventListener("input", () => {
   searchQuery = searchInput.value.trim();
+  announceFilterResult = true;
   // Re-rendering would throw away an open edit form; the search applies when it closes
-  if (!editingCard) renderCoffeeCard();
+  if (editingCard) {
+    updateFilterStatus(getVisibleBrews().length);
+  } else {
+    renderCoffeeCard();
+  }
 });
 
 // -------------------- DRAFT --------------------
@@ -3319,7 +3320,10 @@ const loadSavedBrewsFromLocalStorage = () => {
     writeStorage("gear", gearStore);
   }
 
-  setFiltersOpen(readStorage("filtersOpen", true) !== false, { animate: false });
+  // The old collapsible filter panel's open state isn't needed any more
+  try {
+    localStorage.removeItem("filtersOpen");
+  } catch {}
 
   // Put back the filters from last visit, keeping only tags that still validate
   const savedFilters = readSavedFilters();

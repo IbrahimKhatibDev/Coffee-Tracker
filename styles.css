@@ -701,7 +701,7 @@ textarea {
 }
 
 .search-bar {
-  margin: 0 0 1rem;
+  margin: 0 0 0.6rem;
 }
 
 .search-bar input {
@@ -722,114 +722,84 @@ textarea {
   box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
-.filterBrews {
-  margin: 0 0 1.5rem;
-  padding: 0;
-  overflow: visible;
+/* One row of filters under the search; they apply as soon as they change */
+.filter-bar {
+  margin: 0 0 1.25rem;
 }
 
-.filter-toggle {
+.filter-controls {
   display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  width: 100%;
-  padding: 1rem 1.5rem;
-  text-align: left;
-  color: var(--text-color);
-  background: none;
-  border: none;
-  border-radius: inherit;
-  cursor: pointer;
-  transition: background-color 0.2s ease;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }
 
-.filter-toggle:hover {
-  background-color: var(--surface-sunken);
+.filter-select {
+  flex: 0 1 auto;
 }
 
-.filter-toggle:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 3px var(--focus-ring);
+.filter-notes {
+  position: relative;
+  flex: 1 1 14rem;
 }
 
-.filter-toggle-text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 0.15rem;
-  min-width: 0;
-}
-
-.filter-toggle-title {
-  font-family: var(--font-display);
-  font-size: 1.05rem;
-  font-weight: 600;
-  color: var(--accent-color);
-}
-
-.filter-summary {
-  overflow: hidden;
-  font-size: 0.85rem;
-  color: var(--text-muted);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.filter-count {
-  flex-shrink: 0;
-  padding: 0.2rem 0.6rem;
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--on-accent);
-  background-color: var(--accent-color);
+.filter-bar .filter-group select,
+.filter-bar .filter-group input {
+  padding: 0.5rem 0.95rem;
+  font-size: 0.9rem;
   border-radius: 999px;
 }
 
-.filter-count[hidden] {
+/* Suggestions float over the list instead of pushing it down */
+.filter-notes .autocomplete-list {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  right: 0;
+  left: 0;
+  z-index: 20;
+}
+
+/* What's filtering the list: a count, removable chips and Clear all */
+.active-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.active-filters[hidden],
+.remove-tag[hidden] {
   display: none;
 }
 
-/* A CSS-drawn chevron that points down when open and right when closed */
-.filter-chevron {
-  flex-shrink: 0;
-  width: 0.6rem;
-  height: 0.6rem;
-  margin: 0 0.25rem 0.2rem;
-  border-right: 2px solid var(--accent-color);
-  border-bottom: 2px solid var(--accent-color);
-  transform: rotate(45deg);
-  transition: transform 0.25s ease;
+/* The tasting-note chips sit in the same row as the roast chip */
+.active-filters .tag-list {
+  display: contents;
 }
 
-.filter-toggle[aria-expanded="false"] .filter-chevron {
-  margin-bottom: 0;
-  transform: rotate(-45deg);
+/* "Medium roast", in the same case as the menu it came from */
+#roastChip {
+  text-transform: none;
 }
 
-/* Animate height by transitioning the grid row between 0fr and 1fr */
-.filter-collapse {
-  display: grid;
-  grid-template-rows: 1fr;
-  transition: grid-template-rows 0.25s ease;
+.filter-result {
+  margin-right: 0.15rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
 }
 
-.no-transition .filter-collapse,
-.no-transition .filter-chevron {
-  transition: none;
+/* A 24px target for the ×, so it's easy to hit on a phone */
+.active-filters .remove-btn {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: -0.2rem -0.45rem -0.2rem 0;
 }
 
-.filter-collapse.collapsed {
-  grid-template-rows: 0fr;
-}
-
-.filter-collapse-inner {
-  min-height: 0;
-  overflow: hidden;
-}
-
-/* Once fully open, let the autocomplete dropdown spill past the panel */
-.filter-collapse.settled .filter-collapse-inner {
-  overflow: visible;
+.active-filters .link-btn {
+  padding: 0.3rem 0.25rem;
+  font-size: 0.85rem;
 }
 
 .filter-grid {
@@ -839,8 +809,7 @@ textarea {
   padding: 0.25rem 1.5rem 1.25rem;
 }
 
-.empty-state .link-btn {
-  margin-left: 0.35rem;
+.link-btn {
   padding: 0;
   font: inherit;
   font-weight: 600;
@@ -849,6 +818,10 @@ textarea {
   background: none;
   border: none;
   cursor: pointer;
+}
+
+.empty-state .link-btn {
+  margin-left: 0.35rem;
 }
 
 .filter-group {
@@ -2225,8 +2198,19 @@ h2[tabindex="-1"]:focus {
     width: 100%;
   }
 
-  .filter-toggle {
-    padding: 0.85rem 1rem;
+  /* Roast and sort share a line; the tasting note gets its own */
+  .filter-select {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  /* Room for "Medium roast" beside its arrow at 320px */
+  .filter-bar .filter-select select {
+    padding-inline: 0.75rem 0.4rem;
+  }
+
+  .filter-notes {
+    flex-basis: 100%;
   }
 
   .filter-grid {

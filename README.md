@@ -59,11 +59,10 @@ The app lets you log your coffee brews, time extractions, reuse your usual setup
 
 - **Search, Filtering and Sorting**
   - Search by roastery, bean, machine, grinder, tasting notes or observations as you type
-  - Filter by roast level and tasting notes
+  - Filter by roast level and tasting notes; filters apply as soon as you pick them, like the search
   - Sort by newest, oldest or highest rated
-  - Applied filters are remembered between visits
-  - Reset filters in one click
-  - Collapsible filter panel
+  - Active filters show as chips under the search with a count of matching brews: tap a chip's × to remove it, or Clear all
+  - Filters and sort order are remembered between visits
 
 - **Insights**
   - Four tabs under the title, **Log | Brews | Insights | Saved**; the back button works between them

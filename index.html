@@ -225,58 +225,40 @@
                 <input type="search" id="searchBrews" placeholder="Search by bean, gear or notes" autocomplete="off"
                     maxlength="60" />
             </div>
-            <section class="filterBrews panel" aria-labelledby="filterTitle">
-                <button id="toggleFilter" class="filter-toggle" type="button" aria-expanded="true"
-                    aria-controls="filterContent">
-                    <span class="filter-toggle-text">
-                        <span id="filterTitle" class="filter-toggle-title">Filter Brew Logs</span>
-                        <span id="filterSummary" class="filter-summary">Showing all brews</span>
-                    </span>
-                    <span id="filterCount" class="filter-count" hidden></span>
-                    <span class="filter-chevron" aria-hidden="true"></span>
-                </button>
-
-                <div id="filterContent" class="filter-collapse">
-                    <div class="filter-collapse-inner">
-                        <div class="filter-grid">
-                            <div class="filter-group">
-                                <label for="filterBrewsByRoast">Roast level</label>
-                                <select id="filterBrewsByRoast">
-                                    <option value="">All roasts</option>
-                                    <option value="Light">Light</option>
-                                    <option value="Medium">Medium</option>
-                                    <option value="Dark">Dark</option>
-                                </select>
-                            </div>
-
-                            <div class="filter-group">
-                                <label for="filterBrewsByTime">Sort by</label>
-                                <select id="filterBrewsByTime">
-                                    <option value="">Newest first</option>
-                                    <option value="Oldest">Oldest first</option>
-                                    <option value="Rating">Highest rated</option>
-                                </select>
-                            </div>
-
-                            <div class="filter-group full">
-                                <label for="filterTastingNotesInput">Tasting notes</label>
-                                <div id="filterTastingNotesWrapper" class="tags-wrapper">
-                                    <input type="text" id="filterTastingNotesInput" placeholder="Type a note and press Enter"
-                                        autocomplete="off" maxlength="30" />
-                                    <ul id="filterTastingSuggestions" class="autocomplete-list"></ul>
-                                    <div id="filterTagList" class="tag-list"></div>
-                                </div>
-                            </div>
-
-                            <div class="filter-group full">
-                                <div class="button-group">
-                                    <button type="button" id="applyFiltersButton" class="btn-primary">Apply Filters</button>
-                                    <button type="button" id="resetFiltersButton" class="btn-secondary">Reset</button>
-                                </div>
-                            </div>
-                        </div>
+            <section class="filter-bar" aria-label="Filter and sort brews">
+                <div class="filter-controls">
+                    <div class="filter-group filter-select">
+                        <label for="filterBrewsByRoast" class="visually-hidden">Roast level</label>
+                        <select id="filterBrewsByRoast">
+                            <option value="">All roasts</option>
+                            <option value="Light">Light roast</option>
+                            <option value="Medium">Medium roast</option>
+                            <option value="Dark">Dark roast</option>
+                        </select>
+                    </div>
+                    <div class="filter-group filter-select">
+                        <label for="filterBrewsByTime" class="visually-hidden">Sort by</label>
+                        <select id="filterBrewsByTime">
+                            <option value="">Newest first</option>
+                            <option value="Oldest">Oldest first</option>
+                            <option value="Rating">Highest rated</option>
+                        </select>
+                    </div>
+                    <div class="filter-group filter-notes">
+                        <label for="filterTastingNotesInput" class="visually-hidden">Tasting note</label>
+                        <input type="text" id="filterTastingNotesInput" placeholder="Tasting note, then Enter"
+                            autocomplete="off" maxlength="30" />
+                        <ul id="filterTastingSuggestions" class="autocomplete-list"></ul>
                     </div>
                 </div>
+                <div id="activeFilters" class="active-filters" hidden>
+                    <span id="filterResult" class="filter-result"></span>
+                    <span id="roastChip" class="remove-tag" hidden><span id="roastChipText"></span><button type="button"
+                            id="roastChipRemove" class="remove-btn">×</button></span>
+                    <div id="filterTagList" class="tag-list"></div>
+                    <button type="button" id="clearFiltersButton" class="link-btn">Clear all</button>
+                </div>
+                <p id="filterAnnounce" class="visually-hidden" aria-live="polite"></p>
             </section>
             <div id="bulkBar" class="bulk-bar" role="toolbar" aria-label="Bulk actions" hidden>
                 <label class="bulk-all">
